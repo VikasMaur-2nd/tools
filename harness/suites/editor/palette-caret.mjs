@@ -25,7 +25,8 @@ const items = Array.from({ length: 3000 }, (_, i) => ({ id: i, name: `item numbe
 const DOCS = [
   ['a 300 KB minified line', 'min.json', JSON.stringify(items), true],
   ['40,000 short lines', 'lines.json', '[\n' + Array.from({ length: 40000 }, () => '1').join(',\n') + '\n]', true],
-  ['a small document', 'small.json', JSON.stringify(items.slice(0, 120), null, 2), false],
+  // (Under editor.ts FINE_SURFACE_CHARS: with a mouse, bigger ones get the big-document editor.)
+  ['a small document', 'small.json', JSON.stringify(items.slice(0, 25), null, 2), false],
 ];
 
 for (const [what, name, text, big] of DOCS) {

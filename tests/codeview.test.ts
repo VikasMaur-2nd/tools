@@ -225,3 +225,22 @@ test('Find going to a match while a new text is laid out, that layout restarted 
     performance.now = now;
   }
 });
+
+test('Select all and copy take the whole text, not only the rows drawn', async () => {
+  const { code, rows, el } = view();
+  const text = Array.from({ length: 5000 }, (_, i) => `  "k${i}": ${i},`).join('\n');
+  code.setText(text, (t) => t);
+  for (let k = 0; k < 20 && !rows.innerHTML; k++) await tick();
+  assert.equal(code.selectionText(), null, 'nothing selected yet');
+  code.selectAll();
+  assert.equal(code.selectionText(), text);
+  let copied = '';
+  const ev = Object.assign(new Event('copy', { cancelable: true }), { clipboardData: { setData: (_: string, v: string) => void (copied = v) } });
+  el.dispatchEvent(ev);
+  assert.equal(copied, text, 'Copy puts the whole text on the clipboard');
+  assert.ok(ev.defaultPrevented);
+  // A new text drops the selection (its places would point elsewhere).
+  code.setText('{}', (t) => t);
+  for (let k = 0; k < 20 && code.selectionText() !== null; k++) await tick();
+  assert.equal(code.selectionText(), null);
+});

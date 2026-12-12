@@ -35,6 +35,12 @@ test('a pasted long line switches to the big-document editor and back on undo, e
   const k = slow(t);
   const base = pretty10k(t);
   await installHelpers(page);
+  // A touch device: with a mouse, a document this size has the big-document editor anyway (editor.ts
+  // FINE_SURFACE_CHARS); with a finger, only a long line (or a big document) brings it.
+  await page.addInitScript(() => {
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (q === '(pointer: fine)' ? { ...mm(q), matches: false, media: q } : mm(q));
+  });
   await t.open('/');
   await withTmp(async (tmp) => {
     await t.app.openFile(page, tmp(base, 'pretty-10k.json'));

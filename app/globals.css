@@ -1731,6 +1731,16 @@ button.tv-x:hover {
   padding-right: 32px;
 }
 
+/* Holds the browser's selection while the selected text is all off screen (lib/engine/codeview.ts). */
+.cv-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .cv-note {
   position: absolute;
   inset: 0;

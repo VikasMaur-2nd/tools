@@ -54,6 +54,8 @@ export class Surface {
   private press = { t: 0, x: 0, y: 0, n: 0 };
   private touched = false;
   private frame = 0;
+  /** The rows' line height (measured on first paint). */
+  private lh = 0;
   private ink: HTMLElement;
   private hl: HTMLElement;
   private body: HTMLElement;
@@ -296,10 +298,13 @@ export class Surface {
   }
 
   /** A drawn row's own text nodes. */
-  private texts(row: HTMLElement) {
-    const out: Text[] = [];
-    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement!.closest(NOT_TEXT)) out.push(n as Text);
+  private texts(row: Element, out: Text[] = []) {
+    // (Rows are a flat run of token spans: walked by hand, which skips what isn't text (NOT_TEXT) once per
+    // element instead of asking every text node for its ancestors.)
+    for (let n = row.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) out.push(n as Text);
+      else if (n.nodeType === 1 && !(n as Element).matches(NOT_TEXT)) this.texts(n as Element, out);
+    }
     return out;
   }
 
@@ -310,10 +315,14 @@ export class Surface {
       if (+r.dataset.o! > off) break;
       row = r;
     }
-    if (!row) return null;
+    return row ? this.rectIn(row, this.texts(row), off) : null;
+  }
+
+  /** rect() in `row`, whose text nodes are `nodes`. */
+  private rectIn(row: HTMLElement, nodes: Text[], off: number) {
     let at = +row.dataset.o!;
     let hit: [Node, number] = [row, row.childNodes.length];
-    for (const n of this.texts(row)) {
+    for (const n of nodes) {
       if (off <= at + n.length) {
         hit = [n, off - at];
         break;
@@ -325,6 +334,17 @@ export class Surface {
     r.setStart(...hit);
     const rect = r.getClientRects()[0];
     return rect?.height ? rect : row.getBoundingClientRect();
+  }
+
+  /** The text node and offset of model offset `off` in a row starting at `o` (`start`: the node after a boundary). */
+  private nodeAt(nodes: Text[], o: number, off: number, start: boolean): [Node, number] {
+    let at = o;
+    for (const n of nodes) {
+      if (start ? off < at + n.length : off <= at + n.length) return [n, off - at];
+      at += n.length;
+    }
+    const last = nodes[nodes.length - 1];
+    return [last, last.length];
   }
 
   /** Draws the selection, the composition's underline and the caret, and puts the textarea under the caret (IME windows open there). */
@@ -340,28 +360,55 @@ export class Surface {
     const draw = (r: DOMRect, cls: string, w = r.width) => {
       if (r.height) html += `<i class="${cls}" style="left:${r.left - box.left}px;top:${r.top - box.top}px;width:${w}px;height:${r.height}px"></i>`;
     };
+    // The selection: one band per visual row, the line's full height, so rows join into one shape (each token's
+    // own box left gaps between rows, and seams where boxes met).
+    const bands = new Map<number, [number, number, number]>();
+    const lh = (this.lh ||= parseFloat(getComputedStyle(this.h.el).lineHeight) || 20);
+    const band = (r: DOMRect, right = r.right) => {
+      if (!r.height) return;
+      // (Text sits in the middle of its line: a row is known by its middle, whatever the token's own box.)
+      const mid = r.top + r.height / 2 - box.top;
+      const row = Math.round(mid / lh);
+      const was = bands.get(row);
+      bands.set(row, was ? [was[0], Math.min(was[1], r.left), Math.max(was[2], right)] : [mid - lh / 2, r.left, right]);
+    };
     const spans: [number, number, string][] = [[a, b, 's']];
     if (this.comp) spans.push([...this.comp, 'u']);
     if (a < b || this.comp) for (const row of this.rows()) {
-      let at = +row.dataset.o!;
-      for (const n of this.texts(row)) {
-        for (const [s, e, cls] of spans) {
-          if (e > at && s < at + n.length) {
-            const rg = document.createRange();
-            rg.setStart(n, Math.max(0, s - at));
-            rg.setEnd(n, Math.min(n.length, e - at));
-            for (const r of rg.getClientRects()) draw(r, cls);
+      const o = +row.dataset.o!;
+      const nodes = this.texts(row);
+      let end = o;
+      for (const n of nodes) end += n.length;
+      // One range a row: a long line's row holds hundreds of tokens, and a range each made a selection over
+      // a minified document cost 20 ms a key.
+      for (const [s, e, cls] of spans) {
+        const s1 = Math.max(s, o);
+        const e1 = Math.min(e, end);
+        if (s1 >= e1) continue;
+        // A row of one line height selected through to the next row: its own box (the tokens' boxes merge into it).
+        if (cls === 's' && s <= o && e > end) {
+          const rr = row.getBoundingClientRect();
+          if (Math.abs(rr.height - lh) < 1) {
+            band(rr);
+            continue;
           }
         }
-        at += n.length;
+        const rg = document.createRange();
+        rg.setStart(...this.nodeAt(nodes, o, s1, true));
+        rg.setEnd(...this.nodeAt(nodes, o, e1, false));
+        for (const r of rg.getClientRects()) {
+          if (cls === 's') band(r);
+          else draw(r, cls);
+        }
       }
       // A selected line break: up to the row's end.
-      if (a <= at && b > at && h.charCodeAt(at) === 10) {
-        const r = this.rect(at);
-        const end = row.getBoundingClientRect().right;
-        if (r) draw(r, 's', Math.max(8, end - r.left));
+      if (a <= end && b > end && h.charCodeAt(end) === 10) {
+        const r = this.rectIn(row, nodes, end);
+        const right = row.getBoundingClientRect().right;
+        if (r) band(r, r.left + Math.max(8, right - r.left));
       }
     }
+    for (const [top, l, r] of bands.values()) html += `<i class="s" style="left:${l - box.left}px;top:${top}px;width:${r - l}px;height:${lh}px"></i>`;
     const caret = this.rect(this.head);
     if (caret) {
       draw(caret, 'c', 1.5);

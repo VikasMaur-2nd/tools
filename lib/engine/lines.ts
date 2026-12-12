@@ -12,6 +12,8 @@ export interface Chars {
   charCodeAt(i: number): number;
   /** (A Doc stops searching at `to`; a string searches on.) */
   indexOf(s: string, from?: number, to?: number): number;
+  /** Text [a, b) (a Doc's: a view of one piece, or a copy of the pieces). */
+  slice?(a: number, b: number): string;
 }
 
 /** End (exclusive, before the '\n') of line `ln`, in a text of `len` characters with line starts `ls`. */
@@ -170,8 +172,13 @@ export function foldScanner(t: Chars, ls: number[], into?: { close: Int32Array; 
     while (i < n) {
       // (The clock is read every 4096 lines.)
       const stop = Math.min(n, i + 4096);
+      // Those lines as one string: an edited document read character by character looks up the piece holding each
+      // one (a scan of 2 million lines took half a second; read from a string, a few dozen ms).
+      const doc = typeof text !== 'string' && text.slice ? text : null;
+      const from = doc ? ls[i] : 0;
+      const str = doc ? doc.slice!(from, lineEndIn(ls, text.length, stop - 1)) : text;
       for (; i < stop; i++) {
-        const sig = foldSig(text, ls[i], lineEndIn(ls, text.length, i));
+        const sig = foldSig(str, ls[i] - from, lineEndIn(ls, text.length, i) - from);
         if (!sig) continue;
         if (sig & 2 && stack.length) {
           const o = stack.pop() as number;

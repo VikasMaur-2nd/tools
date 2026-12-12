@@ -67,6 +67,18 @@ export interface FindResult {
   note?: string;
 }
 
+/** A place in the text: offset `col` of line `line`. */
+interface Pos {
+  line: number;
+  col: number;
+}
+
+const cmp = (p: Pos, q: Pos) => p.line - q.line || p.col - q.col;
+let words: Intl.Segmenter;
+
+/** Text in a drawn row that isn't the line's own: bidi context, a fold's pill (and the closing line after it), labels. */
+const NOT_TEXT = '.ctx, .cv-ph, .cv-note-tag';
+
 /** A place in the view kept across layouts: offset `col` of `line`, and `dy` px below the start of its row. */
 interface ViewAt {
   line: number;
@@ -145,6 +157,32 @@ export class CodeView {
   onFind: ((result: FindResult) => void) | null = null;
   text = '';
   onReady: (() => void) | null = null;
+  /**
+   * The selection, in the text: only the rows around the view are drawn, so the browser's own selection is lost
+   * as soon as its ends scroll away (a selection made by Shift+click after scrolling copied the rows on screen).
+   * The browser's selection is kept as this one's part on the drawn rows, and Copy reads the text.
+   */
+  private selA: Pos | null = null;
+  private selF: Pos | null = null;
+  /**
+   * Where the browser selection last put there for selA/selF reads as (an end off screen sits at the drawn rows' edge):
+   * ends the browser leaves there keep their place in the text. Compared as places, as browsers move a point to an
+   * equivalent one (the start of an element to the start of its text) when extending from it.
+   */
+  private applied: { a: Pos; f: Pos } | null = null;
+  /**
+   * A press selecting with the mouse: the unit it selects by (1 character, 2 words, 3 lines), the unit it started on,
+   * and the pointer. Selected here, not by the browser: a drag past the view's edge scrolls the rows it started on
+   * away (Chromium lost its start, Firefox carried the selection out of the view onto the page).
+   */
+  private drag: { n: number; a: Pos; b: Pos; x: number; y: number } | null = null;
+  private clicks = { t: 0, x: 0, y: 0, n: 0 };
+  private dragFrame = 0;
+  /**
+   * Selected when the selection is all off screen, so Copy still comes here (an empty selection copies nothing). In
+   * the view only then: its character would be in the view's text.
+   */
+  private pin: HTMLElement;
   private fold = escapeHtml(rt('Fold'));
   private unfold = escapeHtml(rt('Unfold'));
 
@@ -160,6 +198,18 @@ export class CodeView {
     this.wrapper = this.makeWrapper();
     el.addEventListener('scroll', this.onScroll, { passive: true });
     el.addEventListener('click', this.onClick);
+    el.addEventListener('keydown', this.onKey);
+    el.addEventListener('copy', this.onCopy);
+    el.addEventListener('pointerdown', this.onDown);
+    el.addEventListener('mousedown', this.onMouseDown);
+    document.addEventListener('pointermove', this.onMove);
+    document.addEventListener('pointerup', this.onUp);
+    document.addEventListener('pointercancel', this.onUp);
+    document.addEventListener('selectionchange', this.onSel);
+    this.pin = document.createElement('span');
+    this.pin.className = 'cv-pin';
+    this.pin.setAttribute('aria-hidden', 'true');
+    this.pin.textContent = '\u200b';
     this.ro = new ResizeObserver(() => {
       // Hidden (display: none): no width to wrap to; the observer fires again when shown.
       if (!el.getClientRects().length) return;
@@ -202,6 +252,16 @@ export class CodeView {
     this.findSeq++;
     this.el.removeEventListener('scroll', this.onScroll);
     this.el.removeEventListener('click', this.onClick);
+    this.el.removeEventListener('keydown', this.onKey);
+    this.el.removeEventListener('copy', this.onCopy);
+    this.el.removeEventListener('pointerdown', this.onDown);
+    this.el.removeEventListener('mousedown', this.onMouseDown);
+    document.removeEventListener('pointermove', this.onMove);
+    document.removeEventListener('pointerup', this.onUp);
+    cancelAnimationFrame(this.dragFrame);
+    document.removeEventListener('pointercancel', this.onUp);
+    document.removeEventListener('selectionchange', this.onSel);
+    this.pin.remove();
     this.ro.disconnect();
     this.sc.destroy();
     cancelAnimationFrame(this.raf);
@@ -331,6 +391,7 @@ export class CodeView {
     this.pending = null;
     this.text = text;
     this.model = model;
+    this.selA = this.selF = null;
     this.lineText.clear();
     this.hl = hl;
     this.json = json;
@@ -381,6 +442,7 @@ export class CodeView {
       }
       this.text = text;
       this.model = model;
+      this.selA = this.selF = null;
       this.ls = index.starts;
       this.close = index.close;
       this.depth = index.depth;
@@ -828,12 +890,281 @@ export class CodeView {
       const note = this.notes?.get(ln);
       const tail = note && b >= line.length ? note : '';
       const sp = pad ? `<i class="cv-sp" style="width:${pad.toFixed(1)}px"></i>` : '';
-      out += `<div class="cv-l${block ? ' cv-b' : ''}"><span class="cv-n">${gut}</span><span class="cv-c">${sp}${marks}${h || ' '}${tail}</span></div>`;
+      out += `<div class="cv-l${block ? ' cv-b' : ''}" data-l="${ln}" data-a="${a}"><span class="cv-n">${gut}</span><span class="cv-c">${sp}${marks}${h || ' '}${tail}</span></div>`;
       if (block) row += rows - 1;
     }
     this.rows.innerHTML = out;
     this.place();
     if (place) this.placeHits();
+    this.applySel();
+  }
+
+  // ── Selection (see selA) ─────────────────────────────────────────────────
+
+  /** The selected text, or null without a selection. */
+  selectionText(): string | null {
+    const r = this.selRange();
+    return r && this.model.slice(r[0], r[1]);
+  }
+
+  /** Reads the text selected now, when called (null: nothing selected). A big selection's text is made only if asked for. */
+  selectionReader(): (() => string) | null {
+    const r = this.selRange();
+    const model = this.model;
+    return r && (() => model.slice(r[0], r[1]));
+  }
+
+  /** The selection as text offsets [start, end), or null (none, or empty). */
+  private selRange(): [number, number] | null {
+    const a = this.selA;
+    const f = this.selF;
+    if (!a || !f || a.line >= this.ls.length || f.line >= this.ls.length) return null;
+    const x = this.ls[a.line] + a.col;
+    const y = this.ls[f.line] + f.col;
+    return x === y ? null : [Math.min(x, y), Math.max(x, y)];
+  }
+
+  /** Selects all of the text (Ctrl+A here selected the page). */
+  selectAll() {
+    const n = this.ls.length;
+    if (!n) return;
+    this.selA = { line: 0, col: 0 };
+    this.selF = { line: n - 1, col: this.lineEnd(n - 1) - this.ls[n - 1] };
+    this.applySel(true);
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyA') {
+      e.preventDefault();
+      this.selectAll();
+    }
+  };
+
+  private onCopy = (e: ClipboardEvent) => {
+    const text = this.selectionText();
+    if (text === null || !e.clipboardData) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', text);
+  };
+
+  private onDown = (e: PointerEvent) => {
+    const t = e.target as Element;
+    // (A finger keeps the phone's own selection: long press, handles.)
+    if (e.button || e.pointerType === 'touch' || !this.rows.contains(t) || t.closest('[data-f], button')) return;
+    const p = this.posAtPoint(e.clientX, e.clientY);
+    if (!p) return;
+    e.preventDefault();
+    this.el.focus({ preventScroll: true });
+    // Pointer events carry no click count in every browser: presses are counted here.
+    const c = this.clicks;
+    c.n = e.timeStamp - c.t < 500 && Math.abs(e.clientX - c.x) < 5 && Math.abs(e.clientY - c.y) < 5 ? (c.n % 3) + 1 : 1;
+    Object.assign(c, { t: e.timeStamp, x: e.clientX, y: e.clientY });
+    const [a, b] = this.unit(p, c.n);
+    const from = e.shiftKey && this.selA ? this.selA : a;
+    this.drag = { n: e.shiftKey ? 1 : c.n, a: from, b: e.shiftKey ? from : b, x: e.clientX, y: e.clientY };
+    this.selA = from;
+    this.selF = e.shiftKey ? p : b;
+    this.applySel(true);
+  };
+
+  /** A press selecting here (see drag): not the browser's selecting too (Chromium starts it whatever pointerdown says). */
+  private onMouseDown = (e: MouseEvent) => {
+    if (this.drag && !e.button) e.preventDefault();
+  };
+
+  private onMove = (e: PointerEvent) => {
+    const d = this.drag;
+    if (!d) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    this.extend();
+    if (!this.dragFrame) this.dragFrame = requestAnimationFrame(this.scrollOut);
+  };
+
+  private onUp = () => {
+    this.drag = null;
+    cancelAnimationFrame(this.dragFrame);
+    this.dragFrame = 0;
+  };
+
+  /** The drag's selection: from the unit it started on to the one under the pointer (held inside the view). */
+  private extend() {
+    const d = this.drag;
+    if (!d) return;
+    const r = this.el.getBoundingClientRect();
+    const x = Math.max(r.left + 1, Math.min(r.right - 2, d.x));
+    const y = Math.max(r.top + 1, Math.min(r.bottom - 2, d.y));
+    const p = this.posAtPoint(x, y);
+    if (!p) return;
+    const [a, b] = this.unit(p, d.n);
+    const before = cmp(a, d.a) < 0;
+    this.selA = before ? d.b : d.a;
+    this.selF = before ? a : b;
+    this.applySel(true);
+  }
+
+  /** Dragging past the top or bottom edge scrolls, faster the farther out. */
+  private scrollOut = () => {
+    const d = this.drag;
+    if (!d) return void (this.dragFrame = 0);
+    const r = this.el.getBoundingClientRect();
+    const out = d.y < r.top ? d.y - r.top : d.y > r.bottom ? d.y - r.bottom : 0;
+    if (out) {
+      this.sc.top += Math.max(-80, Math.min(80, out / 3));
+      this.render(false);
+      this.extend();
+    }
+    this.dragFrame = requestAnimationFrame(this.scrollOut);
+  };
+
+  /** The selection unit at `p`: the place itself, its word (double click) or its line with its line break (triple). */
+  private unit(p: Pos, n: number): [Pos, Pos] {
+    if (n === 3) {
+      const last = p.line + 1 >= this.ls.length;
+      return [{ line: p.line, col: 0 }, last ? { line: p.line, col: this.lineEnd(p.line) - this.ls[p.line] } : { line: p.line + 1, col: 0 }];
+    }
+    if (n !== 2) return [p, p];
+    const line = this.line(p.line);
+    const from = Math.max(0, p.col - 2048);
+    const part = (words ??= new Intl.Segmenter(undefined, { granularity: 'word' })).segment(line.slice(from, p.col + 2048)).containing(p.col - from);
+    if (!part) return [p, p];
+    return [{ line: p.line, col: from + part.index }, { line: p.line, col: from + part.index + part.segment.length }];
+  }
+
+  /** The place in the text under a point on the drawn rows. */
+  private posAtPoint(x: number, y: number): Pos | null {
+    const d = document as Document & { caretPositionFromPoint?(x: number, y: number): { offsetNode: Node; offset: number } | null };
+    const p = d.caretPositionFromPoint?.(x, y);
+    if (p) return this.rows.contains(p.offsetNode) ? this.posAt(p.offsetNode, p.offset) : null;
+    const r = document.caretRangeFromPoint?.(x, y);
+    return r && this.rows.contains(r.startContainer) ? this.posAt(r.startContainer, r.startOffset) : null;
+  }
+
+  /** The browser's selection changed: the ends it moved, read as places in the text. */
+  private onSel = () => {
+    const s = window.getSelection();
+    if (!s || !s.anchorNode || !s.focusNode) return;
+    const mine = (n: Node) => this.rows.contains(n) || n === this.pin || this.pin.contains(n);
+    if (!mine(s.anchorNode) || !mine(s.focusNode)) {
+      // (Selected elsewhere: this view's selection goes, as the browser's would.)
+      this.selA = this.selF = null;
+      this.applied = null;
+      this.pin.remove();
+      return;
+    }
+    const pa = this.posAt(s.anchorNode, s.anchorOffset);
+    const pf = this.posAt(s.focusNode, s.focusOffset);
+    if (!pa || !pf) return;
+    const ap = this.applied;
+    const same = (p: Pos, q: Pos | undefined) => !!q && p.line === q.line && p.col === q.col;
+    const a = same(pa, ap?.a) ? this.selA : pa;
+    const f = same(pf, ap?.f) ? this.selF : pf;
+    this.selA = a;
+    this.selF = f;
+  };
+
+  /** Puts the selection on the drawn rows: its part there, ends off screen at the drawn rows' edges. */
+  private applySel(force = false) {
+    // (A caret too: Shift+click extends from it, wherever it has scrolled.)
+    if (!this.selA || !this.selF || !this.el.isConnected) return;
+    const s = window.getSelection();
+    // Only while the page's selection is still this view's (its rows drawn again leave it on the view) and the view
+    // shows: a selection made elsewhere since (its event still to come) stays where it is.
+    if (!s || (!force && ((s.anchorNode && !this.el.contains(s.anchorNode)) || !this.el.getClientRects().length))) return;
+    const a = this.pointOf(this.selA);
+    const f = this.pointOf(this.selF);
+    if (!a || !f) return;
+    if (a[0] !== f[0] || a[1] !== f[1] || !this.selRange()) {
+      s.setBaseAndExtent(a[0], a[1], f[0], f[1]);
+      this.pin.remove();
+    } else {
+      // All of it off screen: the pin holds the browser's selection.
+      if (!this.pin.isConnected) this.sizer.appendChild(this.pin);
+      s.selectAllChildren(this.pin);
+    }
+    const pa = s.anchorNode && this.posAt(s.anchorNode, s.anchorOffset);
+    const pf = s.focusNode && this.posAt(s.focusNode, s.focusOffset);
+    this.applied = pa && pf ? { a: pa, f: pf } : null;
+  }
+
+  /** A drawn row's own text nodes (see NOT_TEXT), and the fold pill if the row has one. */
+  private own(c: Element, out: Text[] = []): Text[] {
+    for (let n = c.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) out.push(n as Text);
+      else if (n.nodeType === 1) {
+        if ((n as Element).classList.contains('cv-ph')) break;
+        if (!(n as Element).matches(NOT_TEXT)) this.own(n as Element, out);
+      }
+    }
+    return out;
+  }
+
+  /** The place in the text of the browser's selection point (node, off) on the drawn rows. */
+  private posAt(node: Node, off: number): Pos | null {
+    const kids = this.rows.children as HTMLCollectionOf<HTMLElement>;
+    if (!kids.length) return null;
+    if (node === this.pin || this.pin.contains(node)) return this.selA;
+    const rowStart = (r: HTMLElement): Pos => ({ line: +r.dataset.l!, col: +r.dataset.a! });
+    if (node === this.rows) return off < kids.length ? rowStart(kids[off]) : this.rowEnd(kids[kids.length - 1]);
+    const row = (node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest<HTMLElement>('.cv-l');
+    if (!row || row.parentElement !== this.rows) return null;
+    const c = row.querySelector('.cv-c');
+    if (!c || !c.contains(node)) return node === row && off >= row.childNodes.length ? this.rowEnd(row) : rowStart(row);
+    const pill = c.querySelector('.cv-ph');
+    const rg = document.createRange();
+    rg.setStart(node, off);
+    // At or after a fold's pill: the end of the folded block.
+    if (pill && (pill.contains(node) || rg.comparePoint(pill, 0) <= 0)) return this.rowEnd(row);
+    const start = rowStart(row);
+    let col = start.col;
+    for (const t of this.own(c)) {
+      if (t === node) return { line: start.line, col: col + Math.min(off, t.length) };
+      if (rg.comparePoint(t, 0) > 0) break;
+      col += t.length;
+    }
+    return { line: start.line, col };
+  }
+
+  /** The place after a drawn row's text: a folded block's end, past its closing line. */
+  private rowEnd(row: HTMLElement): Pos {
+    const ln = +row.dataset.l!;
+    if (row.querySelector('.cv-ph')) {
+      const end = this.close[ln];
+      return { line: end, col: this.lineEnd(end) - this.ls[end] };
+    }
+    const c = row.querySelector('.cv-c');
+    let col = +row.dataset.a!;
+    if (c) for (const t of this.own(c)) col += t.length;
+    return { line: ln, col };
+  }
+
+  /** The browser selection point for `p` on the drawn rows (a place off screen: the nearest edge of them). */
+  private pointOf(p: Pos): [Node, number] | null {
+    const kids = this.rows.children as HTMLCollectionOf<HTMLElement>;
+    let r = -1;
+    for (let i = 0; i < kids.length; i++) {
+      const l = +kids[i].dataset.l!;
+      if (l < p.line || (l === p.line && +kids[i].dataset.a! <= p.col)) r = i;
+      else break;
+    }
+    if (!kids.length) return null;
+    if (r < 0) {
+      const c = kids[0].querySelector('.cv-c');
+      return c ? [c, 0] : null;
+    }
+    const row = kids[r];
+    const c = row.querySelector('.cv-c');
+    if (!c) return null;
+    const texts = this.own(c);
+    // Past this row's line (in a folded block, or below the drawn rows): the end of the row.
+    if (+row.dataset.l! !== p.line) return [c, c.childNodes.length];
+    let k = p.col - +row.dataset.a!;
+    for (const t of texts) {
+      if (k <= t.length) return [t, k];
+      k -= t.length;
+    }
+    const last = texts[texts.length - 1];
+    return last ? [last, last.length] : [c, 0];
   }
 
   /** Positions the drawn rows (they move with the scroll offset when it's scaled, see TallScroll). */

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { Doc } from '../lib/engine/doc';
 import { foldScanner, foldsAround, foldSig, lineEndIn, lineOfIn, lineStarts, lineWidth, maxWidth, patchLines, scanFolds, shiftFoldLines } from '../lib/engine/lines';
 
 /** Deterministic PRNG so failures reproduce. */
@@ -266,6 +267,17 @@ describe('lines', () => {
     const { close, depth } = scanFolds(t, ls);
     assert.deepEqual([...close], [6, 3, -1, -1, -1, -1, -1]);
     assert.equal(depth[1], 1);
+  });
+
+  test('scanFolds of an edited document (read in strings of many lines) equals a scan of its text', () => {
+    const pretty = JSON.stringify({ a: [1, { b: [2, 3], c: {} }], d: Array.from({ length: 9000 }, (_, i) => ({ i, t: [i] })) }, null, 2);
+    let doc = Doc.of(pretty);
+    // Edits spread through the text, some opening or closing blocks: pieces of several replacements.
+    for (const [at, ins] of [[40, '{'], [5000, ']'], [120_000, 'x'], [300_000, '\n  {\n'], [doc.length - 10, '}']] as const) doc = doc.edit(at, at, ins);
+    const text = doc.toString();
+    const { ls } = lineStarts(text);
+    assert.ok(ls.length > 4096 * 2, 'several steps of lines');
+    assert.deepEqual(scanFolds(doc, ls), scanFolds(text, ls));
   });
 });
 

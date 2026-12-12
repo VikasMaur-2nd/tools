@@ -625,13 +625,16 @@ export class Wrapper {
     const n = A.length;
     this.flip ^= 1;
     const f = this.flip;
-    const out = this.recycle && this.outs[f]?.length === n ? this.outs[f].fill(0) : (this.outs[f] = new Int32Array(n));
-    const odd = this.recycle && this.odds[f]?.length === n ? this.odds[f].fill(0) : (this.odds[f] = new Uint8Array(n));
+    // (Reused arrays are cleared where lines are counted, below: the rest is copied over. Clearing all of them
+    // cost two passes over every line per key.)
+    const out = this.recycle && this.outs[f]?.length === n ? this.outs[f] : (this.outs[f] = new Int32Array(n));
+    const odd = this.recycle && this.odds[f]?.length === n ? this.odds[f] : (this.odds[f] = new Uint8Array(n));
     const cols = this.cols;
     const job: RowsJob = { text, A, B, out, odd, fresh, lo: 0, hi: n, inherit: -1, tabs: false, keep: this.sized };
     if (!fresh) this.odd = odd;
     if (!cols) {
       out.fill(1);
+      odd.fill(0);
       job.hi = 0;
       return job;
     }
@@ -706,6 +709,8 @@ export class Wrapper {
     job.lo = lo;
     job.hi = hi;
     job.inherit = inherit;
+    out.fill(0, lo, hi);
+    odd.fill(0, lo, hi);
     return job;
   }
 

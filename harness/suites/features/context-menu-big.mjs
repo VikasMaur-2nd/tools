@@ -89,6 +89,12 @@ test('a 300 KB minified line: the big-document editor', async (t) => {
 
 test('a 150 KB pretty document: the quiet view', async (t) => {
   const { page } = t;
+  // A touch device: with a mouse, a document this size opens in the big-document editor (editor.ts
+  // FINE_SURFACE_CHARS), not the quiet view, which stands in for a native textarea still to be laid out.
+  await page.addInitScript(() => {
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (q === '(pointer: fine)' ? { ...mm(q), matches: false, media: q } : mm(q));
+  });
   await start(t, 'pretty.json', PRETTY);
   const cls = await waitCls(page, /vmode/);
   t.check(/vmode/.test(cls), `a ${PRETTY.length} char pretty document opens in the quiet view`, cls);

@@ -4458,7 +4458,8 @@ export class Engine {
     } else if (area === 'format' || area === 'convert') {
       const cv = area === 'format' ? this.fmt : this.code;
       if (at) menu.fold = cv.foldTarget(cv.lineAt(at.y));
-      clip = this.shownClip(cv.el);
+      // (The view's selection, which may run past the rows drawn.)
+      clip = cv.selectionReader() ?? this.shownClip(cv.el);
     } else if (area === 'diff') {
       // (The row under the pointer is selected first, as a click selects it.)
       const d = getDiffMenu(at ? target : null);

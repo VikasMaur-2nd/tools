@@ -75,6 +75,16 @@ const FOLD_EDIT_LINES = 20_000;
  * every key, so a minified document is slow to type in long before it is big.
  */
 const LONG_LINE_CHARS = 5_000;
+/**
+ * With a mouse or trackpad, the big-document editor from this size. The native textarea lays out all of its text
+ * on every key and its selection commands work on the whole page: measured keystroke-to-frame, a 30 KB document
+ * took 47 ms in Firefox (the big-document editor: 15 ms at any size), 100 KB 118 ms, and Ctrl+A in Chromium froze
+ * a 100 KB document for 13 s; at 4 KB both took the same. Touch keeps the textarea (the phone's own selection
+ * handles) up to SURFACE_CHARS.
+ */
+const FINE_SURFACE_CHARS = 4_000;
+let fine: boolean | undefined;
+const finePointer = () => (fine ??= typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches);
 /** The big-document editor's module: most visits never need it, so it loads on first need (and when the page is idle, see Engine). */
 let SurfaceClass: typeof Surface | undefined;
 let surfaceLoad: Promise<void> | undefined;
@@ -790,6 +800,7 @@ export class Editor {
   private wantsSurface(share: number) {
     if (this.alwaysBig) return true;
     const len = this.doc.length;
+    if (finePointer() && len >= FINE_SURFACE_CHARS * share) return true;
     return len >= SURFACE_CHARS * share || this.ls.length >= SURFACE_LINES * share || widest(this.ls, len) >= LONG_LINE_CHARS * share;
   }
 
@@ -1280,9 +1291,16 @@ export class Editor {
     this.wyFlip ^= 1;
     const wy = this.buf(4 + this.wyFlip, n + 1);
     wy[0] = 0;
-    for (let k = 0; k < n; k++) {
-      const ln = vis ? vis[k] : k;
-      wy[k + 1] = wy[k] + (rows ? rows[ln] : asciiRows(this.lineEnd(ln) - ls[ln], cols));
+    if (rows && !vis) {
+      // (Nothing folded, the rows known: what every key of a big document makes. The general loop below took
+      // 4 times as long, 10 ms a key on 2 million lines.)
+      let y = 0;
+      for (let k = 0; k < n; k++) wy[k + 1] = y += rows[k];
+    } else {
+      for (let k = 0; k < n; k++) {
+        const ln = vis ? vis[k] : k;
+        wy[k + 1] = wy[k] + (rows ? rows[ln] : asciiRows(this.lineEnd(ln) - ls[ln], cols));
+      }
     }
     this.wy = wy;
     if (!odd) this.wodd = new Uint8Array(n);
@@ -2404,6 +2422,13 @@ export class Editor {
     // the key acts there.
     if (this.view && e.target === this.ta) this.wake(this.vcaret);
     if (this.surface?.key(e)) return;
+    // The browser's Select All command works on the whole page: Chromium froze 13 s on a 100 KB document (select()
+    // took 0.2 s).
+    if (!this.surface && !this.view && mod && !e.altKey && !e.shiftKey && e.code === 'KeyA' && e.target === this.ta) {
+      e.preventDefault();
+      this.ta.select();
+      return;
+    }
     // Read-only: the keys below edit; Tab moves focus. Undo and redo stop here, or the browser's own would undo another box on the page.
     if (this.locked) {
       if (mod && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY')) e.preventDefault();
