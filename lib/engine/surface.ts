@@ -361,16 +361,23 @@ export class Surface {
       if (r.height) html += `<i class="${cls}" style="left:${r.left - box.left}px;top:${r.top - box.top}px;width:${w}px;height:${r.height}px"></i>`;
     };
     // The selection: one band per visual row, the line's full height, so rows join into one shape (each token's
-    // own box left gaps between rows, and seams where boxes met).
+    // own box left gaps between rows, and seams where boxes met). A band's top is its row's place on the line
+    // grid, not the text's box (wrapped rows, emoji and other scripts have boxes of their own heights, whose
+    // middles left half-pixel gaps and overlaps), and its edges sit on device pixels, so neighbours meet exactly.
     const bands = new Map<number, [number, number, number]>();
     const lh = (this.lh ||= parseFloat(getComputedStyle(this.h.el).lineHeight) || 20);
+    let cur: HTMLElement | null = null;
+    let rowBox: DOMRect | null = null;
     const band = (r: DOMRect, right = r.right) => {
-      if (!r.height) return;
-      // (Text sits in the middle of its line: a row is known by its middle, whatever the token's own box.)
-      const mid = r.top + r.height / 2 - box.top;
-      const row = Math.round(mid / lh);
-      const was = bands.get(row);
-      bands.set(row, was ? [was[0], Math.min(was[1], r.left), Math.max(was[2], right)] : [mid - lh / 2, r.left, right]);
+      if (!r.height || !cur) return;
+      rowBox ||= cur.getBoundingClientRect();
+      // (Text sits in the middle of its line: the visual row is the one holding the box's middle.)
+      const rows = Math.max(1, Math.round(rowBox.height / lh));
+      const k = Math.min(rows - 1, Math.max(0, Math.floor((r.top + r.height / 2 - rowBox.top) / lh)));
+      const top = rowBox.top - box.top + k * lh;
+      const key = Math.round(top * 64);
+      const was = bands.get(key);
+      bands.set(key, was ? [was[0], Math.min(was[1], r.left), Math.max(was[2], right)] : [top, r.left, right]);
     };
     const spans: [number, number, string][] = [[a, b, 's']];
     if (this.comp) spans.push([...this.comp, 'u']);
@@ -379,6 +386,8 @@ export class Surface {
       const nodes = this.texts(row);
       let end = o;
       for (const n of nodes) end += n.length;
+      cur = row;
+      rowBox = null;
       // One range a row: a long line's row holds hundreds of tokens, and a range each made a selection over
       // a minified document cost 20 ms a key.
       for (const [s, e, cls] of spans) {
@@ -387,7 +396,7 @@ export class Surface {
         if (s1 >= e1) continue;
         // A row of one line height selected through to the next row: its own box (the tokens' boxes merge into it).
         if (cls === 's' && s <= o && e > end) {
-          const rr = row.getBoundingClientRect();
+          const rr = (rowBox ||= row.getBoundingClientRect());
           if (Math.abs(rr.height - lh) < 1) {
             band(rr);
             continue;
@@ -404,11 +413,17 @@ export class Surface {
       // A selected line break: up to the row's end.
       if (a <= end && b > end && h.charCodeAt(end) === 10) {
         const r = this.rectIn(row, nodes, end);
-        const right = row.getBoundingClientRect().right;
+        const right = (rowBox ||= row.getBoundingClientRect()).right;
         if (r) band(r, r.left + Math.max(8, right - r.left));
       }
     }
-    for (const [top, l, r] of bands.values()) html += `<i class="s" style="left:${l - box.left}px;top:${top}px;width:${r - l}px;height:${lh}px"></i>`;
+    const dpr = globalThis.devicePixelRatio || 1;
+    const px = (v: number) => Math.round(v * dpr) / dpr;
+    for (const [top, l, r] of bands.values()) {
+      const y = px(top);
+      const x = px(l - box.left);
+      html += `<i class="s" style="left:${x}px;top:${y}px;width:${px(r - box.left) - x}px;height:${px(top + lh) - y}px"></i>`;
+    }
     const caret = this.rect(this.head);
     if (caret) {
       draw(caret, 'c', 1.5);
