@@ -756,13 +756,32 @@ function Banner() {
   );
 }
 
-/** Raw state (nothing typed or pasted yet): the name, centered on the divider. */
+/** Raw state (nothing typed or pasted yet): the name, centered on the divider, and the ways to start under it. */
 function Watermark() {
   const empty = useUI((s) => s.empty);
   const view = useUI((s) => s.settings.view);
+  const mac = useUI((s) => s.mac);
+  const t = useT();
   if (!empty || paired(view)) return null;
+  const mod = mac ? '⌘' : 'Ctrl+';
   return (
-    <div className="watermark" aria-hidden="true" />
+    <>
+      <div className="watermark" aria-hidden="true" />
+      <div className="starts" role="group" aria-label={t('Input options')}>
+        <button type="button" className="btn sm" onClick={() => act((e) => e.paste())} data-tip={`${mod}V`}>
+          <Icon name="paste" size={14} /> {t('Paste')}
+        </button>
+        <button type="button" className="btn sm" onClick={() => act((e) => e.openFile())} data-tip={`${mod}O`}>
+          <Icon name="open" size={14} /> {t('Open file')}
+        </button>
+        <button type="button" className="btn sm" onClick={() => act((e) => e.openPalette('url'))}>
+          <Icon name="link" size={14} /> {t('Load from URL')}
+        </button>
+        <button type="button" className="btn sm" onClick={() => act((e) => e.sample())}>
+          <Icon name="braces" size={14} /> {t('Try a sample')}
+        </button>
+      </div>
+    </>
   );
 }
 

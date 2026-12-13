@@ -993,7 +993,7 @@ kbd {
 .ed.wrap .ed-hl > div,
 .wrap-box div {
   white-space: break-spaces;
-  line-break: anywhere;
+  overflow-wrap: anywhere;
   hyphens: none;
 }
 
@@ -1688,7 +1688,7 @@ button.tv-x:hover {
   width: var(--cv-tw);
   padding-right: 0;
   white-space: break-spaces;
-  line-break: anywhere;
+  overflow-wrap: anywhere;
   hyphens: none;
 }
 
@@ -1806,9 +1806,34 @@ button.tv-x:hover {
   content: 'Tool Kumar';
 }
 
+/* The ways to start, under the name: on the divider too, on the page's background (the panes are empty). */
+.starts {
+  position: absolute;
+  top: calc(50% + clamp(34px, 3.6vw, 48px));
+  left: var(--split, 50%);
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(560px, calc(100% - 24px));
+  padding: 6px 10px;
+  background: var(--bg);
+  transform: translateX(-50%);
+}
+
+.starts .btn {
+  color: var(--fg-2);
+}
+
 @media (max-width: 760px) {
   .watermark {
     top: var(--split, 50%);
+    left: 50%;
+  }
+  .starts {
+    top: calc(var(--split, 50%) + 34px);
     left: 50%;
   }
 }
@@ -2834,6 +2859,14 @@ dialog[open] {
   }
   html[lang='en'] .vicons {
     margin-left: auto;
+  }
+}
+
+/* Format's sizes were what made its row too wide for half of a laptop screen (a 1440px window): they go, and the
+   status bar and Minify's tip still tell them. (On its own row, below 600px, the control has room for them.) */
+@container (600px < width < 790px) {
+  html[lang='en'] .seg-size {
+    display: none;
   }
 }
 

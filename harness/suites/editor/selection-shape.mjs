@@ -1,4 +1,5 @@
-// The big-document editor's selection is one shape: Select All over wrapped lines, emoji and Devanagari draws one
+// The big-document editor's selection is one shape: Select All over wrapped lines (ASCII drawn row by row, emoji and
+// Devanagari laid out as one block) draws one
 // band per visual row, and neighbouring bands meet exactly (bands placed by each token's own box left half-pixel
 // gaps and overlaps, seen as dark and light lines across the selection on high-density screens).
 import { defaults, test } from '../../lib/api.mjs';
@@ -10,7 +11,7 @@ defaults({ engines: 'all' });
 const ROW = '{ "id": 1, "name": "Ada Lovelace", "email": "ada@example.com", "active": true, "role": "admin", "tags": ["math", "poetry"] }';
 const DOC =
   '[\n' +
-  Array.from({ length: 40 }, (_, k) => `  { "unicode": "नमस्ते 👋", "k": ${k},\n    "row": ${ROW},\n    "short": [1, 2] }`).join(',\n') +
+  Array.from({ length: 40 }, (_, k) => `  { "unicode": "${'नमस्ते 👋 '.repeat(8)}", "k": ${k},\n    "row": ${ROW},\n    "short": [1, 2] }`).join(',\n') +
   '\n]';
 
 for (const dpr of [2, 1.25]) {
@@ -32,10 +33,12 @@ for (const dpr of [2, 1.25]) {
         .filter((r) => r.bottom > body.top && r.top < body.bottom)
         .map((r) => [r.top, r.bottom])
         .sort((a, b) => a[0] - b[0]);
-      const wrapped = [...ed.querySelectorAll('[data-o]')].some((r) => r.getBoundingClientRect().height > parseFloat(getComputedStyle(ed).lineHeight) * 1.5);
-      return { bands, wrapped };
+      // (A line of other scripts is laid out by the browser, a block of rows; an ASCII one is drawn row by row.)
+      const block = [...ed.querySelectorAll('[data-o]')].some((r) => r.getBoundingClientRect().height > parseFloat(getComputedStyle(ed).lineHeight) * 1.5);
+      const rowByRow = ed.querySelectorAll('.ed-row').length > 0;
+      return { bands, wrapped: block && rowByRow };
     });
-    t.check(got.wrapped, 'some lines wrap onto more rows');
+    t.check(got.wrapped, 'lines wrap onto more rows: one laid out as a block, one drawn row by row');
     const seams = [];
     for (let i = 1; i < got.bands.length; i++) {
       const d = got.bands[i][0] - got.bands[i - 1][1];

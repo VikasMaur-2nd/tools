@@ -3,7 +3,7 @@ import { bidiContext, escapeHtml, highlightLine, jwtLine, mayReorder, StringStat
 import type { Surface } from './surface';
 import { TallScroll } from './tall';
 import { foldScanner, foldsAround, foldSig, lineEndIn, lineOfIn, lineStarts, maxWidth, patchLines, scanFolds, shiftFoldLines, widest } from './lines';
-import { asciiRows, clusterStart, CUT, LONG_LINE, Wrapper, type Src } from './wrap';
+import { asciiRows, clusterStart, CUT, LONG_LINE, WORD, Wrapper, type Src } from './wrap';
 import { soon } from './idle';
 import { rt } from '../i18n/ui';
 
@@ -889,12 +889,15 @@ export class Editor {
   /** Model offset of the character nearest a point over the rows. */
   private pointAt(x: number, y: number) {
     const exact = this.offsetAt(x, y);
-    if (exact !== null) return exact;
     const box = this.body.getBoundingClientRect();
     const row = Math.max(0, Math.min(this.vrows - 1, Math.floor((y - box.top - this.sc.shift - PAD_T) / LH)));
     const k = this.kAt(row);
     const [a, b] = this.rowSpan(k, row - this.yOf(k));
-    return Math.min(b, a + Math.max(0, Math.round((x - box.left - PAD_L) / this.cw)));
+    const off = exact ?? Math.min(b, a + Math.max(0, Math.round((x - box.left - PAD_L) / this.cw)));
+    // Past the end of a row broken between words: the caret stays on that row, before the space it broke after
+    // (at the row's end it would be drawn at the start of the next row).
+    if (off === b && b > a && b < this.lineEnd(this.lineAt(k)) && this.doc.charCodeAt(b - 1) === 32) return b - 1;
+    return off;
   }
 
   /**
@@ -1790,9 +1793,10 @@ export class Editor {
       const lm = this.lineMarks ? this.lineMarks[ln] : 0;
       const ph = this.folded.has(ln) ? this.foldPill(ln) : '';
       // (Garbage, too, is drawn as its rows: see Wrapper.summed.)
-      if (rows > 1 && (b - a > LONG_LINE || this.wodd[k] === CUT)) {
+      // (So are lines broken between words: see WORD.)
+      if (rows > 1 && (b - a > LONG_LINE || this.wodd[k] === CUT || this.wodd[k] === WORD)) {
         const flag = this.wodd[k];
-        const odd = flag !== 0;
+        const odd = flag !== 0 && flag !== WORD;
         const s0 = Math.max(0, r0 - y);
         const s1 = Math.min(rows, r1 - y);
         if (top < 0) top = y + s0;

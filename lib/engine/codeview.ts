@@ -1,7 +1,7 @@
 import { bidiContext, escapeHtml, StringStates, stringState, trimWs } from './highlight';
 import { lineEndIn, lineOfIn } from './lines';
 import { TallScroll } from './tall';
-import { LONG_LINE, Wrapper, asciiRows } from './wrap';
+import { LONG_LINE, WORD, Wrapper, asciiRows } from './wrap';
 import { rt } from '../i18n/ui';
 import { codeChanger, codeIndexer, type CodeChange, type CodeIndex } from '../json/code-index';
 import { soon } from './idle';
@@ -602,7 +602,9 @@ export class CodeView {
           const slow: number[] = [];
           for (let k = 0; k < missing.length; k++) {
             const ln = missing[k];
-            if (ascii[ln]) wrapped[k] = asciiRows(endOf(ln) - index.starts[ln], wr.cols);
+            const len = endOf(ln) - index.starts[ln];
+            // (One that wraps breaks between words: made, its rows found as Wrapper.rows finds them.)
+            if (ascii[ln] && (len <= wr.cols || len > LONG_LINE)) wrapped[k] = asciiRows(len, wr.cols);
             else slow.push(k);
           }
           if (slow.length) {
@@ -851,7 +853,8 @@ export class CodeView {
         b = Math.min(b, this.rColB);
       }
       // A row of other scripts drawn alone gets its neighbours as bidi context.
-      const ctx = rows > 1 && !block && this.odd[vi] !== 0;
+      const other = this.odd[vi] !== 0 && this.odd[vi] !== WORD;
+      const ctx = rows > 1 && !block && other;
       let h = this.html.get(row);
       if (h === undefined) {
         const sc = this.scanner;
@@ -879,7 +882,7 @@ export class CodeView {
           const from = Math.max(col, a);
           const to = Math.min(col + qn, b);
           const cls = `cv-hit${ln === cur && col === curCol ? ' cur' : ''}`;
-          if (this.odd[vi] !== 0 && this.layoutWrap) {
+          if (other && this.layoutWrap) {
             marks += `<i class="${cls}" data-h="${from - a}" data-n="${to - from}"></i>`;
             place = true;
           } else marks += `<i class="${cls}" style="left:${(pad + (from - a) * this.cw).toFixed(1)}px;width:${((to - from) * this.cw).toFixed(1)}px"></i>`;

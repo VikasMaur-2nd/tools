@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { asciiCells, asciiRows, BINARY, clusterStart, CUT, FORCED, leadOf, plainLine, WIDE, Wrapper } from '../lib/engine/wrap';
+import { asciiCells, asciiRows, BINARY, clusterStart, CUT, FORCED, leadOf, plainLine, WIDE, WORD, wordScan, wordStarts, Wrapper } from '../lib/engine/wrap';
 import { bidiContext, highlightLine, StringStates, stringState } from '../lib/engine/highlight';
 import { Doc } from '../lib/engine/doc';
 
@@ -31,6 +31,63 @@ describe('soft wrap arithmetic', () => {
     assert.equal(asciiRows(80, 80), 1);
     assert.equal(asciiRows(81, 80), 2);
     assert.equal(asciiRows(800, 80), 10);
+  });
+});
+
+describe('lines that wrap break between words', () => {
+  const rows = (s: string, cols: number) => {
+    const st = Array.from(wordStarts(s, 0, s.length, cols));
+    return st.map((p, i) => s.slice(p, st[i + 1] ?? s.length));
+  };
+
+  test('after the last space that fits, never in a word that fits a row', () => {
+    assert.deepEqual(rows('  "features": ["Format", "Validate", "Repair"],', 24), ['  "features": ', '["Format", "Validate", ', '"Repair"],']);
+    // (Not a lone comma on a row: the value moves down with it.)
+    assert.deepEqual(rows('    "released": "2026-10-13T09:30:00Z",', 30), ['    "released": ', '"2026-10-13T09:30:00Z",']);
+  });
+
+  test('minified text breaks after its commas; a word longer than a row is cut where the row is full', () => {
+    assert.deepEqual(rows('{"a":1,"b":[1,2],"c":"x"}', 12), ['{"a":1,', '"b":[1,2],', '"c":"x"}']);
+    assert.deepEqual(rows('"abcdefghijklmnopqrstuvwxyz"', 10), ['"abcdefghi', 'jklmnopqrs', 'tuvwxyz"']);
+  });
+
+  test('the indentation never makes a row of its own, and tabs count their cells', () => {
+    assert.deepEqual(rows('      "abcdefghijkl"', 10), ['      "abc', 'defghijkl"']);
+    // (A tab is 4 cells: 6 are left on the first row.)
+    assert.deepEqual(rows('\t"ab": "cdefgh"', 10), ['\t"ab": ', '"cdefgh"']);
+  });
+
+  test('every row fits, and the rows put back together are the line', () => {
+    let seed = 5;
+    const rnd = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0), (seed >>> 16) % n);
+    const parts = ['a', 'bc', ' ', ',', '"', ':', '{', '}', '[', ']', '-', '12'];
+    for (let k = 0; k < 3000; k++) {
+      let line = ' '.repeat(rnd(9));
+      for (let n = rnd(80); n > 0; n--) line += parts[rnd(parts.length)];
+      const cols = 8 + rnd(40);
+      const rs = rows(line, cols);
+      assert.equal(rs.join(''), line);
+      for (const r of rs) assert.ok(r.length <= cols, `${cols} cols: ${JSON.stringify(rs)}`);
+      assert.equal(wordScan(line, 0, line.length, cols), rs.length);
+    }
+  });
+
+  test('views that draw their rows break a wrapping ASCII line between words, and map the caret to them', () => {
+    const el = () => ({ className: '', style: {}, setAttribute() {}, appendChild() {}, remove() {} });
+    (globalThis as { document?: unknown }).document ??= { createElement: el };
+    const w = new Wrapper(el() as unknown as HTMLElement, 20, false);
+    w.fit(20 * 8 + 4 + 0.25, 8);
+    const line = '  "name": "Ada Lovelace", "email": "ada@example.com"';
+    const t = `{\n${line}\n}`;
+    const a = 2;
+    const b = a + line.length;
+    const got = w.rows(t, Int32Array.of(0, a, b + 1), Int32Array.of(1, b, b + 2));
+    assert.deepEqual(Array.from(got), [1, 3, 1]);
+    assert.equal(w.odd[1], WORD);
+    const st = [0, 1, 2].map((r) => w.rowStart(t, a, b, r, WORD));
+    assert.deepEqual(st.map((p, i) => line.slice(p, st[i + 1] ?? line.length)), ['  "name": "Ada ', 'Lovelace", "email": ', '"ada@example.com"']);
+    assert.equal(w.rowAt(t, a, b, a + st[2], WORD, 3), 2);
+    assert.equal(w.rowAt(t, a, b, a + st[2] - 1, WORD, 3), 1);
   });
 });
 
@@ -138,11 +195,12 @@ describe('rows that start inside a string', () => {
 });
 
 describe('row counts reused across edits', () => {
-  // Only the ASCII arithmetic runs here; the hidden measuring box just needs to exist.
+  // Only the ASCII arithmetic runs here (rows a view draws itself: a textarea's wrapping lines are measured);
+  // the hidden measuring box just needs to exist.
   const el = () => ({ className: '', style: {}, setAttribute() {}, appendChild() {}, remove() {} });
   (globalThis as { document?: unknown }).document ??= { createElement: el };
   const fresh = () => {
-    const w = new Wrapper(el() as unknown as HTMLElement, 20);
+    const w = new Wrapper(el() as unknown as HTMLElement, 20, false);
     w.fit(40 * 7.8 + 4, 7.8);
     return w;
   };

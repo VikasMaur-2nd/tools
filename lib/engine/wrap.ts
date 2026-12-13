@@ -1,12 +1,14 @@
 /*
  * Soft wrapping for the monospace views (the input editors and the output
- * code views). Rows break exactly where the browser breaks a line styled
- *   white-space: break-spaces; line-break: anywhere; hyphens: none
+ * code views). Lines wrap between words, as a browser breaks a line styled
+ *   white-space: break-spaces; overflow-wrap: anywhere; hyphens: none
  * which is how the editor's textarea is styled, so the highlighted copy drawn
- * under it stays on the textarea's glyphs.
+ * under it stays on the textarea's glyphs. A word longer than a row is cut.
  *
- * - Printable ASCII, after leading spaces or tabs, wraps every `cols` cells:
- *   that's arithmetic.
+ * - Printable ASCII, after leading spaces or tabs, that fits a row of `cols`
+ *   cells takes one: that's arithmetic. One that doesn't is broken by
+ *   wordStarts in the views that draw every row themselves (the code views,
+ *   the editor without its textarea), and measured to match a textarea.
  * - Other text (accents, CJK, emoji, RTL scripts, tabs mid-line) is sized by
  *   the browser. A line that surely fits (its code points, each measured once,
  *   add up to well under a row) takes one row; the rest are laid out together
@@ -14,12 +16,12 @@
  * - A line's row starts come from the same arithmetic or, for other text, from
  *   probing character rects in a hidden copy of the line split into small text
  *   nodes (in one huge text node every probe walks the whole line).
- * - Views that draw every row themselves (the code views, the editor without
- *   its textarea) needn't match a textarea: a long line of other text is
- *   broken by adding up its glyphs' widths, which is instant at any size. A
- *   line of binary (control characters: a file that isn't text) is cut every
- *   few code units: laying it out, the browser takes seconds a megabyte to
- *   find fonts for all the scripts in it.
+ * - Lines longer than LONG_LINE (minified documents, mostly) are cut where a
+ *   row is full, in the views that draw every row: a long line of ASCII by
+ *   arithmetic, of other text by adding up its glyphs' widths, which is
+ *   instant at any size. A line of binary (control characters: a file that
+ *   isn't text) is cut every few code units: laying it out, the browser takes
+ *   seconds a megabyte to find fonts for all the scripts in it.
  */
 
 import type { Doc } from './doc';
@@ -122,6 +124,64 @@ const FORCED_ALL = /[\v\f\x85\u2028\u2029]/g;
  * browser (every script in it needs a font found, which takes seconds a megabyte).
  */
 export const CUT = 2;
+/**
+ * Per `rows()` flag of a printable ASCII line (LONG_LINE or shorter) that wraps in a view drawing its own rows:
+ * broken between words (see wordStarts) and drawn row by row. (A textarea's long lines are measured instead:
+ * the browser breaks them between words its own way.)
+ */
+export const WORD = 3;
+/** Word-wrapped lines whose row starts are kept (see Wrapper.wordsOf). */
+const WORDS = 4096;
+
+/** Whether a row of a word-wrapped ASCII line may start at `t[i]`: after a space, or after a comma not followed by one. */
+function wordBreak(t: Src, i: number) {
+  const p = t.charCodeAt(i - 1);
+  if (p === 32) return true;
+  if (p !== 44) return false;
+  const c = t.charCodeAt(i);
+  return c !== 32 && c !== 44;
+}
+
+/**
+ * Row starts (from the line start, the first 0) of the printable ASCII line `t[a, b)` (leading tabs allowed)
+ * wrapped at `cols` cells: each row ends after the last space (or comma of minified text) that fits, a word
+ * longer than a row is cut where the row is full, and the leading indentation never ends a row by itself.
+ * Rows hold `cols` cells at most, their trailing spaces too, so a row drawn alone never wraps again.
+ */
+export function wordStarts(t: Src, a: number, b: number, cols: number): Int32Array {
+  const out: number[] = [];
+  wordScan(t, a, b, cols, out);
+  return Int32Array.from(out);
+}
+
+/** Rows of wordStarts, counted (their starts pushed to `out` if given). */
+export function wordScan(t: Src, a: number, b: number, cols: number, out?: number[]): number {
+  const len = b - a;
+  let chars = 0;
+  let cells = 0;
+  for (; chars < len; chars++) {
+    const c = t.charCodeAt(a + chars);
+    if (c === 32) cells++;
+    else if (c === 9) cells += TAB - (cells % TAB);
+    else break;
+  }
+  out?.push(0);
+  let n = 1;
+  // Row 0 holds the indentation's cells (tabs are wider than a character) and the rest of `cols`.
+  let s = 0;
+  let e = cells === chars ? cols : chars + Math.max(1, cols - cells);
+  while (e < len) {
+    let p = e;
+    const lo = n === 1 ? Math.max(s, chars) : s;
+    while (p > lo && !wordBreak(t, a + p)) p--;
+    if (p <= lo) p = e;
+    out?.push(p);
+    n++;
+    s = p;
+    e = s + cols;
+  }
+  return n;
+}
 /** A line longer than LONG_LINE is binary if its first this many characters are (as a file is: see asks.ts). */
 const BINARY_LOOK = 65_536;
 /** Binary lines whose rows are kept for lookups (see cuts): the few a frame draws. */
@@ -456,6 +516,8 @@ export class Wrapper {
   private sized = new Map<string, number>();
   private glyphs = new Map<number, number>();
   private mirrors = new Map<string, Mirror>();
+  /** Row starts of word-wrapped lines (see WORD), by `cols` and text. */
+  private words = new Map<string, Int32Array>();
   private sums: SumEntry[] = [];
   private joins = new Set<number>();
   /** Does this browser keep letters joined across a soft row break (Firefox does)? Measured once. */
@@ -539,8 +601,8 @@ export class Wrapper {
   }
 
   /**
-   * The browser wrapped ASCII text differently from the arithmetic (it lacks
-   * `line-break: anywhere`): measure every line from now on.
+   * The browser wrapped ASCII text differently from the arithmetic (an old one
+   * lacks `overflow-wrap: anywhere`, or cells measured wrong): measure every line from now on.
    */
   distrust() {
     if (!this.trust) return false;
@@ -771,8 +833,16 @@ export class Wrapper {
         const cells = tabs ? asciiCells(text, a, b, lead) : b - a;
         // A tab mid-line, or indentation tabs that overflow the first row, wrap their own way.
         if (!tabs || (cells >= 0 && (lead[0] === lead[1] || lead[0] < cols))) {
-          out[k] = asciiRows(cells, cols);
-          continue;
+          // A line that wraps breaks between words: rows these views draw follow wordStarts, a textarea's are measured.
+          if (cells <= cols || b - a > LONG_LINE) {
+            out[k] = asciiRows(cells, cols);
+            continue;
+          }
+          if (!this.exact) {
+            odd[k] = WORD;
+            out[k] = wordScan(text, a, b, cols);
+            continue;
+          }
         }
         odd[k] = 1;
       }
@@ -847,6 +917,10 @@ export class Wrapper {
    */
   rowStart(text: Src, a: number, b: number, r: number, odd: number, cols = this.cols): number {
     if (r <= 0) return 0;
+    if (odd === WORD) {
+      const st = this.wordsOf(text, a, b, cols);
+      return r < st.length ? st[r] : b - a;
+    }
     if (!odd) {
       const [cells, chars] = leadOf(text, a, b, this.lead);
       // (Counted as ASCII while the real rows are counted (see rowsInSteps): kept off a cluster.)
@@ -875,6 +949,10 @@ export class Wrapper {
   /** Row of the line `text[a, b)` (taking `rows` rows) that shows offset `off`: the caret before that character. */
   rowAt(text: Src, a: number, b: number, off: number, odd: number, rows: number): number {
     if (rows <= 1 || off <= a) return 0;
+    if (odd === WORD) {
+      const st = this.wordsOf(text, a, b, this.cols);
+      return Math.min(rows - 1, lastAtMost(st, off - a));
+    }
     if (!odd) {
       const [cells, chars] = leadOf(text, a, b, this.lead);
       // Tabs only ever indent the first row (see rows()).
@@ -892,6 +970,17 @@ export class Wrapper {
     const m = this.mirror(text.slice(a, b));
     const o = Math.min(b - a - 1, off - a);
     return rowFrom(Math.min(m.rows - 1, this.probeRow(m, o, m.el.getBoundingClientRect().top)), m.rows, off - a, (r) => this.mirrorStart(text, a, b - a, m, r));
+  }
+
+  /** Row starts of the word-wrapped line `text[a, b)` at `cols` cells a row (see WORD), kept for the lines drawn. */
+  wordsOf(text: Src, a: number, b: number, cols = this.cols): Int32Array {
+    const key = `${cols}\n${text.slice(a, b)}`;
+    let st = this.words.get(key);
+    if (!st) {
+      if (this.words.size >= WORDS) this.words.clear();
+      this.words.set(key, (st = wordStarts(text, a, b, cols)));
+    }
+    return st;
   }
 
   // ── Measuring ──────────────────────────────────────────────────────────
@@ -1494,6 +1583,7 @@ export class Wrapper {
     this.last = null;
     for (const m of this.mirrors.values()) m.el.remove();
     this.mirrors.clear();
+    this.words.clear();
     this.sums.length = 0;
     this.lastSum = null;
     this.cutLines = [];
