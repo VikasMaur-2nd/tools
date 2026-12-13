@@ -292,6 +292,8 @@
   "dlg.indent": "インデント・Shift+Tabでインデントを解除",
   "dlg.fold": "カーソル位置のブロックを折りたたむ",
   "dlg.unfold": "カーソル位置のブロックを展開",
+  "dlg.moveLines": "行を上 / 下へ移動",
+  "dlg.copyLines": "行を上 / 下へコピー",
   "dlg.copyAll": "すべてコピー（選択範囲がない場合）",
   "dlg.undo": "変更を元に戻す",
   "dlg.jumpTree": "ツリーに移動",

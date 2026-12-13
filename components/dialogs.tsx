@@ -355,6 +355,8 @@ const SHORTCUTS: { title: string; items: [string, string, string?][] }[] = [
       ['Tab', 'Indent · Shift+Tab outdent'],
       ['mod+Shift+[', 'Fold block at caret', 'Alt+mod+['],
       ['mod+Shift+]', 'Unfold block at caret', 'Alt+mod+]'],
+      ['Alt+↑+↓', 'Move lines up / down'],
+      ['Shift+Alt+↑+↓', 'Copy lines up / down'],
       ['mod+C', 'Copy all (nothing selected)'],
       ['mod+Z', 'Undo any change'],
       ['Esc', 'Jump to tree'],

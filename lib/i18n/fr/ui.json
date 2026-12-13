@@ -304,6 +304,8 @@
   "dlg.indent": "Indenter · Shift+Tab pour désindenter",
   "dlg.fold": "Plier le bloc au curseur",
   "dlg.unfold": "Déplier le bloc au curseur",
+  "dlg.moveLines": "Déplacer les lignes vers le haut / le bas",
+  "dlg.copyLines": "Copier les lignes vers le haut / le bas",
   "dlg.copyAll": "Tout copier (si rien n'est sélectionné)",
   "dlg.undo": "Annuler toute modification",
   "dlg.jumpTree": "Aller à l'arborescence",

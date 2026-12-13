@@ -462,6 +462,8 @@ export class Engine {
     // (Items of millions are made in steps before the table lays them out: its counts change then.)
     this.code = new CodeView(els.code);
     this.fmt = new CodeView(els.fmt);
+    // (A big selection of the output is copied as its text comes: see CodeView.selectionLater.)
+    this.code.onCopyLater = this.fmt.onCopyLater = (text) => void this.copyLater(text, 'Copied to clipboard', () => this.toast('Nothing to copy yet', 'info'));
     this.fmt.onReady = () => {
       this.fmtWorkerId = this.pendingFmtWorkerId;
       this.fmtWorkerText = this.fmt.text;
@@ -4510,6 +4512,8 @@ export class Engine {
   /** Copy: the selection the menu opened on, else everything the area shows. */
   menuCopy(area: MenuArea) {
     const clip = this.menuClip;
+    const later = clip && (area === 'format' || area === 'convert') ? (area === 'format' ? this.fmt : this.code).selectionLater() : null;
+    if (later) return void this.copyLater(later, 'Copied to clipboard', () => this.toast('Nothing to copy yet', 'info'));
     if (clip) return void this.copy(clip());
     if (area === 'input') void this.copyAll();
     else if (area === 'compare') {

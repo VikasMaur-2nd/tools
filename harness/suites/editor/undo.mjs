@@ -81,7 +81,8 @@ async function doubling(t, { steps, undos, click, maxChars = Infinity, freezes =
     await H.pasteStored(page, '__add');
     history.push({ chars: chars + 1, lines: lines.at(-1) });
     historyChars += chars + 1;
-    while (history.length > 1 && historyChars > 60_000_000) historyChars -= history.shift().chars;
+    // (The editor keeps its newest undo steps up to 120M characters: HISTORY_CHARS in editor.ts.)
+    while (history.length > 1 && historyChars > 120_000_000) historyChars -= history.shift().chars;
     chars = chars * 2 + 1;
     lines.push(lines[s - 1] * 2);
     const want = lines[s];

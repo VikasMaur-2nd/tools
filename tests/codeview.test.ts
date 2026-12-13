@@ -244,3 +244,37 @@ test('Select all and copy take the whole text, not only the rows drawn', async (
   for (let k = 0; k < 20 && code.selectionText() !== null; k++) await tick();
   assert.equal(code.selectionText(), null);
 });
+
+test('a big selection of lines read one at a time is copied in steps, exactly', async () => {
+  const { parse } = await import('../lib/json/parser');
+  const { stringify } = await import('../lib/json/format');
+  const { tapeOf } = await import('../lib/json/tape-send');
+  const { PrettyText, prettyIndexer } = await import('../lib/json/pretty');
+  const doc = JSON.stringify(Array.from({ length: 12_000 }, (_, i) => ({ id: i, name: `user ${i}`, tags: ['a', 'b'], ok: i % 2 === 0 })));
+  const res = parse(doc);
+  const text = stringify(res.root!, '  ');
+  assert.ok(text.length > 1_000_000);
+  const tape = tapeOf(res, doc);
+  const lines = new PrettyText(tape, doc, '  ', prettyIndexer(tape, doc, '  ')(Infinity)!);
+  const { code, rows, el } = view();
+  code.setLines(lines, (t) => t, true);
+  for (let k = 0; k < 200 && !rows.innerHTML; k++) await tick();
+  code.selectAll();
+  assert.equal((await code.selectionLater())!.join(''), text);
+  // From inside one line to inside another.
+  const inner = code as unknown as { selA: { line: number; col: number }; selF: { line: number; col: number }; ls: ArrayLike<number> };
+  const ls = inner.ls;
+  inner.selA = { line: 3, col: 4 };
+  inner.selF = { line: ls.length - 5, col: 2 };
+  assert.equal((await code.selectionLater())!.join(''), text.slice(ls[3] + 4, ls[ls.length - 5] + 2));
+  // Copy hands the hook the text on its way, not the event.
+  let later: Promise<string[]> | null = null;
+  code.onCopyLater = (t) => void (later = t);
+  const ev = Object.assign(new Event('copy', { cancelable: true }), { clipboardData: { setData: () => assert.fail('copied at once') } });
+  el.dispatchEvent(ev);
+  assert.ok(ev.defaultPrevented);
+  assert.equal((await later!).join(''), text.slice(ls[3] + 4, ls[ls.length - 5] + 2));
+  // A small selection is copied at once.
+  inner.selF = { line: 10, col: 0 };
+  assert.equal(code.selectionLater(), null);
+});

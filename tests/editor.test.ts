@@ -85,13 +85,40 @@ test('the undo history keeps its count while dropping its oldest steps', () => {
   assert.equal(h.histChars, 0);
 });
 
+test('a big document cut and pasted back is held once by the history, and both steps undo', () => {
+  const doc = '[' + Array.from({ length: 60_000 }, (_, i) => `{"id": ${i}, "name": "Zoë ${i}"}`).join(',\n') + ']';
+  assert.ok(doc.length > 1_000_000);
+  const { ed } = editor(doc);
+  const h = history(ed);
+  ed.replace(0, ed.length, '');
+  // The clipboard's copy: the same text, another string.
+  ed.replace(0, 0, ('x' + doc).slice(1));
+  assert.equal(ed.text, doc);
+  const last = h.undo_.length - 1;
+  assert.equal(h.undo_[last].ins, h.undo_[last - 1].del);
+  assert.ok(h.histChars < 2 * doc.length, `counted once: ${h.histChars}`);
+  ed.undo();
+  assert.equal(ed.text, '');
+  ed.undo();
+  assert.equal(ed.text, doc);
+  ed.redo();
+  ed.redo();
+  assert.equal(ed.text, doc);
+  assert.ok(h.histChars >= 0);
+});
+
 interface Folds {
   close: Int32Array;
   folded: Map<number, number>;
   foldsFor: object | null;
+  scanning: object | null;
 }
 const folds = (ed: object) => ed as unknown as Folds;
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Until the structure is found (an edit's scan starts once typing pauses: see FOLD_EDIT_WAIT_MS). */
+const found = async (f: Folds) => {
+  for (const end = Date.now() + 10_000; f.foldsFor && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+};
 /** `n` objects of three lines each in an array. */
 const objects = (n: number) => '[\n' + Array.from({ length: n }, (_, i) => `  {\n    "k": ${i}\n  }`).join(',\n') + '\n]';
 
@@ -110,12 +137,12 @@ test('an edit that opens or closes blocks in a long document finds them after it
   assert.equal(f.close[0], -1);
   assert.equal(f.close[1], 3, 'blocks after the edit are known at once');
   assert.deepEqual([...f.folded.keys()], [1, lines - 4], 'folds the edit cannot change stay');
-  for (let k = 0; k < 100 && f.foldsFor; k++) await tick();
+  await found(f);
   assert.equal(f.foldsFor, null);
   assert.deepEqual([...f.close], [...scanFolds(ed.text, lineStarts(ed.text).ls).close]);
   assert.deepEqual([...f.folded.keys()], [1, lines - 4]);
   ed.undo();
-  for (let k = 0; k < 100 && f.foldsFor; k++) await tick();
+  await found(f);
   assert.equal(f.close[0], lines - 1, 'undo brings the block back');
   assert.deepEqual([...f.folded.keys()], [1, lines - 4]);
 });
@@ -125,6 +152,8 @@ test('typing while the structure is being found keeps what is known', async () =
   const f = folds(ed);
   ed.replace(1, 1, 'x');
   assert.ok(f.foldsFor);
+  await tick();
+  assert.equal(f.scanning, null, 'the scan waits for typing to pause');
   // A new line before the second object's: the lines after it move.
   const at = ed.text.indexOf('},\n') + 3;
   ed.replace(at, at, '\n');
@@ -132,7 +161,7 @@ test('typing while the structure is being found keeps what is known', async () =
   assert.equal(f.close[1], 3);
   assert.equal(f.close[5], -1, 'the line edited is found later');
   assert.equal(f.close[8], 10, 'the third object moved down a line');
-  for (let k = 0; k < 100 && f.foldsFor; k++) await tick();
+  await found(f);
   assert.deepEqual([...f.close], [...scanFolds(ed.text, lineStarts(ed.text).ls).close]);
 });
 
@@ -148,7 +177,7 @@ test('a long paste into a long document finds the blocks around it after it show
   assert.ok(f.foldsFor);
   const added = 9_000 + 1;
   assert.deepEqual([...f.folded.keys()], [1, lines - 4 + added], 'folds the edit cannot change stay');
-  for (let k = 0; k < 200 && f.foldsFor; k++) await tick();
+  await found(f);
   assert.deepEqual([...f.close], [...scanFolds(ed.text, lineStarts(ed.text).ls).close]);
   assert.deepEqual([...f.folded.keys()], [1, lines - 4 + added]);
 });
@@ -175,7 +204,7 @@ test('typing that keeps the structure lets the scan in progress go on', async (t
   const at = ed.text.indexOf('"k": 5') + 5;
   for (const c of '123') ed.replace(at, at, c);
   assert.equal(f.foldsFor, scan, 'not started over');
-  for (let k = 0; k < 100 && f.foldsFor; k++) await tick();
+  await found(f);
   assert.deepEqual([...f.close], [...scanFolds(ed.text, lineStarts(ed.text).ls).close]);
 });
 
@@ -377,4 +406,98 @@ test('a paste over the whole document leaves its file: Undo tells the name back,
   ed.undo();
   assert.equal(ed.text, '{"a":1}');
   assert.deepEqual(names, ['a.json', null, 'a.json', 'a.json']);
+});
+
+test('the line bounds rewritten from the edit on equal the whole document\'s, edit after edit', () => {
+  const { ed } = editor(objects(400));
+  const inner = ed as unknown as { ls: number[]; lineBounds(): [Int32Array, Int32Array] };
+  const check = (what: string) => {
+    const [A, B] = inner.lineBounds();
+    const ls = inner.ls;
+    const n = ls.length;
+    assert.equal(A.length, n, what);
+    for (let k = 0; k < n; k++) {
+      if (A[k] !== ls[k] || B[k] !== (k + 1 < n ? ls[k + 1] - 1 : ed.length)) assert.fail(`${what}: line ${k}`);
+    }
+  };
+  check('start');
+  const at = (line: number) => inner.ls[line] + 4;
+  const edits: [number, number, string][] = [[at(100), 0, 'x'], [at(100), 0, 'y'], [at(10), 0, 'z'], [at(300), 0, '\n'], [at(5), 0, 'w'], [at(301), 1, ''], [at(50), 2, ''], [at(1000), 0, 'abc'], [at(2), 0, '\n\n']];
+  for (const [i, [a, del, ins]] of edits.entries()) {
+    ed.replace(a, a + del, ins);
+    check(`edit ${i}`);
+    check(`edit ${i}, again`);
+  }
+  ed.undo();
+  check('undo');
+});
+
+/** A key as the user presses it: the editor's keydown first, then (unless it took the key) what the browser does. */
+function press(ed: Editor, ta: ReturnType<typeof editor>['ta'], key: string, mods: { altKey?: boolean; shiftKey?: boolean } = {}) {
+  let taken = false;
+  ta.dispatchEvent({ type: 'keydown', key, code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, target: ta, ...mods, preventDefault: () => (taken = true) } as unknown as Event);
+  if (taken) return;
+  if (key === 'Backspace') ta.backspace();
+  else if (key.length === 1) ta.type(key);
+  void ed;
+}
+
+test('brackets and quotes close themselves, are typed over, and go away together', () => {
+  const { ed, ta } = editor('[\n  \n]');
+  ta.setSelectionRange(4, 4);
+  for (const k of '{"k') press(ed, ta, k);
+  assert.equal(ed.text, '[\n  {"k"}\n]');
+  for (const k of '": [1') press(ed, ta, k);
+  assert.equal(ed.text, '[\n  {"k": [1]}\n]');
+  for (const k of ']}') press(ed, ta, k);
+  assert.equal(ed.text, '[\n  {"k": [1]}\n]', 'closers typed over');
+  assert.deepEqual(ed.selection, [14, 14]);
+  // Backspace right after an opener the editor closed deletes both.
+  press(ed, ta, ',');
+  press(ed, ta, '[');
+  assert.equal(ed.text, '[\n  {"k": [1]},[]\n]');
+  press(ed, ta, 'Backspace');
+  assert.equal(ed.text, '[\n  {"k": [1]},\n]');
+});
+
+test('no closer inside a string, after a word, before other text, or over a selection', () => {
+  const { ed, ta } = editor('{"ab": 1, "c": x}');
+  ta.setSelectionRange(3, 3);
+  press(ed, ta, '{');
+  assert.equal(ed.text, '{"a{b": 1, "c": x}', 'inside a string');
+  ta.setSelectionRange(16, 16);
+  press(ed, ta, '[');
+  assert.equal(ed.text, '{"a{b": 1, "c": [x}', 'before a value');
+  ta.setSelectionRange(1, 6);
+  for (const k of '"Z"') press(ed, ta, k);
+  assert.equal(ed.text, '{"Z": 1, "c": [x}', 'typed over the selection');
+  const q = editor('[abc]');
+  q.ta.setSelectionRange(4, 4);
+  press(q.ed, q.ta, '"');
+  assert.equal(q.ed.text, '[abc"]', 'a quote after a word closes it');
+});
+
+test('Alt+Up and Down move the lines of the selection, Shift+Alt copies them, each one undo step', () => {
+  const { ed, ta } = editor('a\nbb\nccc');
+  ta.setSelectionRange(3, 3);
+  press(ed, ta, 'ArrowUp', { altKey: true });
+  assert.equal(ed.text, 'bb\na\nccc');
+  assert.deepEqual(ed.selection, [1, 1]);
+  press(ed, ta, 'ArrowDown', { altKey: true });
+  press(ed, ta, 'ArrowDown', { altKey: true });
+  assert.equal(ed.text, 'a\nccc\nbb');
+  assert.deepEqual(ed.selection, [7, 7]);
+  press(ed, ta, 'ArrowDown', { altKey: true });
+  assert.equal(ed.text, 'a\nccc\nbb', 'nothing below the last line');
+  // Two lines selected, copied down: the selection goes with the copy.
+  ta.setSelectionRange(0, 4);
+  press(ed, ta, 'ArrowDown', { altKey: true, shiftKey: true });
+  assert.equal(ed.text, 'a\nccc\na\nccc\nbb');
+  assert.deepEqual(ed.selection, [6, 10]);
+  ed.undo();
+  assert.equal(ed.text, 'a\nccc\nbb');
+  ed.undo();
+  ed.undo();
+  ed.undo();
+  assert.equal(ed.text, 'a\nbb\nccc');
 });

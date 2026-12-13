@@ -71,6 +71,23 @@ const FOLD_STEP_LINES = 200_000;
  */
 const FOLD_EDIT_LINES = 20_000;
 /**
+ * Such scans (and a new document's) run once typing has paused this long: a key that opens or closes a block
+ * starts the scan over, so run at once it never ended while typing went on, and took 11 ms of every key's time
+ * on 2 million lines.
+ */
+const FOLD_EDIT_WAIT_MS = 300;
+/**
+ * The undo history keeps its newest steps up to this many characters (two-byte text: twice as many bytes): a
+ * document of 50 MB cut and another pasted can both be undone.
+ */
+const HISTORY_CHARS = 120_000_000;
+/** Lines this long aren't read for auto-typed closers (see autoPair): the closer isn't typed then. */
+const PAIR_LINE_CHARS = 20_000;
+/** Lines this long aren't moved by Alt+Up/Down. */
+const MOVE_LINES_CHARS = 1_000_000;
+/** From this long, a step's text is looked for in the steps before it (see push): comparing costs little then. */
+const SHARE_CHARS = 1_000_000;
+/**
  * A line this long gets the big-document editor at any size: the textarea lays out the whole line on
  * every key, so a minified document is slow to type in long before it is big.
  */
@@ -170,6 +187,8 @@ interface Change {
   names?: [string | null, string | null];
   /** The formats the document is read as before and after the step (see setValue): told on undo and redo. */
   formats?: [string, string];
+  /** The characters the history counts for this step (see push): a text another step holds too counts once. */
+  n?: number;
 }
 
 const LINE_MARK = ['', 'dla', 'dld', 'dlc'];
@@ -559,6 +578,7 @@ export class Editor {
     const fits = !!edit && old.length - (edit.b - edit.a) + edit.ins.length === doc.length;
     /** A new document (loaded, or all of it replaced), not an edit of this one. */
     const fresh = !edit || this.loading || (edit.a === 0 && edit.b === old.length);
+    if (!fresh) this.editedAt = performance.now();
     this.lineEdit = null;
     // The wrapper may reuse rows outside this edit, in the rows() call this model() makes (see rewrap).
     this.wrapEdit = edit && fits && old === this.wrapText ? [edit.a, edit.b, edit.a + edit.ins.length] : null;
@@ -585,6 +605,8 @@ export class Editor {
       // Soft-wrapped, the widest line only matters once wrapping is off (see layout): skip measuring it.
       const widths = !this.el.classList.contains('wrap');
       const r = patchLines(ls, old, doc, a, b, ins, this.maxCols, widths, doc.tabs);
+      // (Line starts up to line la stand: see lineBounds.)
+      for (let i = 0; i < 2; i++) this.boundsFrom[i] = Math.min(this.boundsFrom[i], la);
       this.lineEdit = [la, la + r.added + 1];
       this.maxCols = r.max;
       if (!widths) this.maxStale = true;
@@ -1005,6 +1027,8 @@ export class Editor {
     }
   }
 
+  /** When the document was last edited (performance.now()): see scanFoldsLater. */
+  private editedAt = -Infinity;
   /** The scan finding the fold structure (see scanFoldsLater); null: it is known. */
   private foldsFor: object | null = null;
   /** The arrays of the scan in progress, and those of one given up (the next one fills them: no megabytes per key). */
@@ -1026,6 +1050,9 @@ export class Editor {
     const run = () => {
       // (An edit or another document since: this scan is stale, and the lines it reads may have changed.)
       if (this.gone || this.foldsFor !== scanFor || !this.el.isConnected) return;
+      // (Not while typing goes on: the scan waits for a pause, and pauses again for the next key.)
+      const busy = FOLD_EDIT_WAIT_MS - (performance.now() - this.editedAt);
+      if (busy > 0) return void setTimeout(run, busy);
       if (!scan) {
         this.scanning = this.spare?.close.length === n ? this.spare : { close: new Int32Array(n), depth: new Int32Array(n) };
         this.spare = null;
@@ -1246,6 +1273,12 @@ export class Editor {
     this.lineEdit = null;
     this.wrapText = this.doc;
     this.keepLines(wr, src, rows);
+    // Every line's rows as before (typing that adds no row), nothing folded: the sums of them stand.
+    if (wr.same && wr.same === this.wyOf && !this.vis && this.wy?.length === rows.length + 1) {
+      this.wyOf = rows;
+      this.wodd = wr.odd;
+      return;
+    }
     this.display(rows, wr.odd);
   }
 
@@ -1265,18 +1298,34 @@ export class Editor {
     this.lineOdd = wr && rows ? wr.odd : null;
   }
 
+  /**
+   * Per pair of lineBounds' arrays: the line starts they were made of, and the line from which edits since may
+   * have changed those (before it, they stand: typing rewrites the lines from the caret on, not all of them).
+   */
+  private boundsLs: (number[] | null)[] = [null, null];
+  private boundsFrom = [0, 0];
+  private boundsArr: (Int32Array | null)[] = [null, null];
+
   /** Every line's bounds [A[k], B[k]) for the wrapper: two pairs of arrays in turn (it keeps the last call's). */
   private lineBounds(): [Int32Array, Int32Array] {
     const ls = this.ls;
     const n = ls.length;
-    this.flip ^= 1;
-    const A = this.buf(this.flip * 2, n);
-    const B = this.buf(this.flip * 2 + 1, n);
-    for (let k = 0; k + 1 < n; k++) {
-      A[k] = ls[k];
-      B[k] = ls[k + 1] - 1;
+    const f = (this.flip ^= 1);
+    const A = this.buf(f * 2, n);
+    const B = this.buf(f * 2 + 1, n);
+    const from = this.boundsLs[f] === ls && this.boundsArr[f] === A ? Math.min(this.boundsFrom[f], n - 1) : 0;
+    this.boundsLs[f] = ls;
+    this.boundsArr[f] = A;
+    this.boundsFrom[f] = n;
+    // (Each start read once: this ran over every line at every key, 5 ms on 2 million lines.)
+    let s = ls[from];
+    for (let k = from + 1; k < n; k++) {
+      const e = ls[k];
+      A[k - 1] = s;
+      B[k - 1] = e - 1;
+      s = e;
     }
-    A[n - 1] = ls[n - 1];
+    A[n - 1] = s;
     B[n - 1] = this.doc.length;
     return [A, B];
   }
@@ -1303,6 +1352,7 @@ export class Editor {
       }
     }
     this.wy = wy;
+    this.wyOf = rows && !vis ? rows : null;
     if (!odd) this.wodd = new Uint8Array(n);
     else if (!vis) this.wodd = odd;
     else {
@@ -1312,6 +1362,8 @@ export class Editor {
     }
   }
 
+  /** The rows wy sums (every line's, nothing folded), or null. */
+  private wyOf: Int32Array | null = null;
   /** wy's arrays, two in turn (see display), and wodd's while folded. */
   private wyFlip = 0;
   private oddBufs: Uint8Array[] = [];
@@ -2421,6 +2473,13 @@ export class Editor {
     // The quiet view shows while the textarea has focus (a document arrived meanwhile): the editor takes over, and
     // the key acts there.
     if (this.view && e.target === this.ta) this.wake(this.vcaret);
+    // Alt+Up/Down moves the lines of the selection, Shift+Alt+Up/Down copies them (before the big-document
+    // editor's own Up and Down).
+    if (!this.locked && !this.view && e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && this.moveLines(e.key === 'ArrowUp' ? -1 : 1, e.shiftKey)) {
+      e.preventDefault();
+      return;
+    }
+    if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End' || e.key.startsWith('Page')) this.pairs = [];
     if (this.surface?.key(e)) return;
     // The browser's Select All command works on the whole page: Chromium froze 13 s on a 100 KB document (select()
     // took 0.2 s).
@@ -2470,7 +2529,15 @@ export class Editor {
         return;
       case '}':
       case ']':
-        if (!mod && !e.altKey && this.dedentCloser(e.key)) e.preventDefault();
+        if (!mod && !e.altKey && !e.isComposing && (this.overtype(e.key) || this.dedentCloser(e.key))) e.preventDefault();
+        return;
+      case '{':
+      case '[':
+      case '"':
+        if (!mod && !e.altKey && !e.isComposing && ((e.key === '"' && this.overtype(e.key)) || this.autoPair(e.key))) e.preventDefault();
+        return;
+      case 'Backspace':
+        if (!mod && !e.altKey && !e.shiftKey && !e.isComposing && this.unpair()) e.preventDefault();
         return;
     }
     if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') this.typing = false;
@@ -2505,12 +2572,14 @@ export class Editor {
       last.ins += ch.ins;
       last.selA = ch.selA;
       last.t = ch.t;
+      last.n = (last.n ?? 0) + ch.ins.length;
       this.grew(ch.ins.length);
     } else if (recent && ch.kind === 'del' && last.kind === 'del' && !ch.ins && !last.ins && ch.a + ch.del.length === last.a) {
       last.a = ch.a;
       last.del = ch.del + last.del;
       last.selA = ch.selA;
       last.t = ch.t;
+      last.n = (last.n ?? 0) + ch.del.length;
       this.grew(ch.del.length);
     } else this.push(ch);
     this.redo_ = [];
@@ -2529,16 +2598,33 @@ export class Editor {
   }
 
   private push(ch: Change) {
+    // A big text a recent step holds already (the cut of a document, then its paste; a load, then the cut of all
+    // of it) becomes the same string, counted once (by the newer step, the older one dropped first): the
+    // history held the document twice, and dropped the cut of a 44 MB document as its paste came.
+    for (let i = this.undo_.length - 1; i >= 0 && i >= this.undo_.length - 4; i--) {
+      const x = this.undo_[i];
+      for (const k of ['del', 'ins'] as const) {
+        const t = ch[k];
+        if (t.length < SHARE_CHARS) continue;
+        const same = x.del.length === t.length && x.del === t ? x.del : x.ins.length === t.length && x.ins === t ? x.ins : null;
+        if (same === null) continue;
+        ch[k] = same;
+        const moved = Math.min(x.n ?? 0, t.length);
+        x.n = (x.n ?? 0) - moved;
+        this.histChars -= moved;
+      }
+    }
+    ch.n = ch.del.length + ch.ins.length;
     this.undo_.push(ch);
-    this.grew(ch.del.length + ch.ins.length);
+    this.grew(ch.n);
   }
 
-  /** The undo steps hold `n` more characters: the oldest go past 500 steps or 60M characters. */
+  /** The undo steps hold `n` more characters: the oldest go past 500 steps or HISTORY_CHARS characters. */
   private grew(n: number) {
     this.histChars += n;
-    while (this.undo_.length > 1 && (this.undo_.length > 500 || this.histChars > 60_000_000)) {
+    while (this.undo_.length > 1 && (this.undo_.length > 500 || this.histChars > HISTORY_CHARS)) {
       const x = this.undo_.shift() as Change;
-      this.histChars -= x.del.length + x.ins.length;
+      this.histChars -= x.n ?? 0;
     }
   }
 
@@ -2546,7 +2632,7 @@ export class Editor {
     if (this.locked || this.ev.undoing?.()) return;
     const ch = this.undo_.pop();
     if (!ch) return;
-    this.histChars -= ch.del.length + ch.ins.length;
+    this.histChars -= ch.n ?? 0;
     this.redo_.push(ch);
     // (A step of the reading alone changed no text: see reformatStep.)
     if (ch.del || ch.ins) this.write(ch.a, ch.a + ch.ins.length, ch.del, ch.selB);
@@ -2757,6 +2843,123 @@ export class Editor {
     } else this.replace(s, e, '\n' + indent);
     // The big-document editor's edit already revealed the caret (select); reveal draws again.
     if (!this.surface) this.reveal(this.caret);
+  }
+
+  /**
+   * Closers typed for the user (see autoPair), the innermost last: each as its distance from the end of the
+   * document (typing inside the pair leaves it as it was). Forgotten once the caret moves away.
+   */
+  private pairs: { end: number; ch: string }[] = [];
+
+  /** The auto-typed closer `ch` right after the caret, if there is one: its index in `pairs`, else -1. */
+  private pairAt(ch?: string) {
+    const [s, e] = this.selection;
+    const top = this.pairs.length - 1;
+    const p = this.pairs[top];
+    if (!p || s !== e || this.doc.length - p.end !== s || (ch !== undefined && p.ch !== ch) || this.doc.charCodeAt(s) !== p.ch.charCodeAt(0)) {
+      if (p && s !== e) this.pairs = [];
+      return -1;
+    }
+    return top;
+  }
+
+  /** Whether offset `off` is inside a string (an odd number of unescaped quotes before it on its line); null: a line too long to read. */
+  private inString(off: number) {
+    const v = this.doc;
+    const from = this.ls[this.lineOf(off)];
+    if (off - from > PAIR_LINE_CHARS) return null;
+    let open = false;
+    for (let i = from; i < off; i++) {
+      const c = v.charCodeAt(i);
+      if (c === 92 && open) i++;
+      else if (c === 34) open = !open;
+    }
+    return open;
+  }
+
+  /**
+   * Typing `{`, `[` or `"` types its closer too, the caret between them (as code editors do), where nothing but
+   * space, a comma, a colon or a closer follows and not inside a string. (Over a selection it replaces it, as
+   * before: a value selected and typed over, quotes and all, stays one step.)
+   */
+  private autoPair(open: string) {
+    const close = open === '{' ? '}' : open === '[' ? ']' : '"';
+    const [s, e] = this.selection;
+    const v = this.doc;
+    if (s !== e) return false;
+    const next = s < v.length ? v.charCodeAt(s) : -1;
+    // (Space, tab, line break, carriage return, comma, colon, closers.)
+    if (next !== -1 && next !== 32 && next !== 9 && next !== 10 && next !== 13 && next !== 44 && next !== 58 && next !== 125 && next !== 93) return false;
+    if (this.inString(s) !== false) return false;
+    // A quote right after a word or a number is a closing one the user means.
+    const prev = s ? v.charCodeAt(s - 1) : -1;
+    if (open === '"' && ((prev >= 48 && prev <= 57) || ((prev | 32) >= 97 && (prev | 32) <= 122) || prev === 34)) return false;
+    this.replace(s, s, open + close, s + 1, s + 1);
+    this.pairs.push({ end: this.doc.length - (s + 1), ch: close });
+    if (this.pairs.length > 32) this.pairs.shift();
+    return true;
+  }
+
+  /** Typing the closer the editor typed (see autoPair) steps over it. */
+  private overtype(ch: string) {
+    const k = this.pairAt(ch);
+    if (k < 0) return false;
+    this.pairs.length = k;
+    const s = this.selection[0];
+    this.select(s + 1, s + 1, false);
+    this.typing = false;
+    return true;
+  }
+
+  /** Backspace between an opener and the closer the editor typed for it deletes both. */
+  private unpair() {
+    const k = this.pairAt();
+    if (k < 0) return false;
+    const s = this.selection[0];
+    const v = this.doc;
+    const want = this.pairs[k].ch === '}' ? 123 : this.pairs[k].ch === ']' ? 91 : 34;
+    if (!s || v.charCodeAt(s - 1) !== want) return false;
+    this.pairs.length = k;
+    this.replace(s - 1, s + 1, '', s - 1, s - 1);
+    return true;
+  }
+
+  /**
+   * Moves (`copy`: copies) the lines of the selection up or down a line, the selection with them. False when
+   * there is no line there, folds hide lines, or the lines are too long to move this way.
+   */
+  private moveLines(dir: -1 | 1, copy: boolean) {
+    if (this.folded.size) return false;
+    const v = this.doc;
+    const [s, e] = this.selection;
+    const l1 = this.lineOf(s);
+    const l2 = this.lineOf(e > s && v.charCodeAt(e - 1) === 10 ? e - 1 : e);
+    const a = this.ls[l1];
+    const b = this.lineEnd(l2);
+    if (b - a > MOVE_LINES_CHARS) return false;
+    const block = v.slice(a, b);
+    this.pairs = [];
+    if (copy) {
+      // Down: the copy goes below, the selection on it. Up: above, the selection stays on the upper one.
+      if (dir > 0) this.replace(b, b, '\n' + block, s + block.length + 1, e + block.length + 1);
+      else this.replace(a, a, block + '\n', s, e);
+      return true;
+    }
+    const n = this.ls.length;
+    if (dir < 0 ? l1 === 0 : l2 + 1 >= n) return true;
+    if (dir < 0) {
+      const pa = this.ls[l1 - 1];
+      const prev = v.slice(pa, a - 1);
+      if (prev.length > MOVE_LINES_CHARS) return false;
+      this.replace(pa, b, block + '\n' + prev, s - prev.length - 1, e - prev.length - 1);
+    } else {
+      const nb = this.lineEnd(l2 + 1);
+      const next = v.slice(b + 1, nb);
+      if (next.length > MOVE_LINES_CHARS) return false;
+      this.replace(a, nb, next + '\n' + block, s + next.length + 1, e + next.length + 1);
+    }
+    if (!this.surface) this.reveal(this.caret);
+    return true;
   }
 
   /** Typing a closer on a whitespace-only line removes one indent level first. */

@@ -109,7 +109,7 @@ export function patchLines(ls: number[], old: Chars, next: Chars, a: number, b: 
   const starts: number[] = [];
   for (let p = ins.indexOf('\n'); p !== -1; p = ins.indexOf('\n', p + 1)) starts.push(a + p + 1);
   const d = ins.length - (b - a);
-  if (d) for (let i = lb + 1; i < ls.length; i++) ls[i] += d;
+  if (d) for (let i = lb + 1, n = ls.length; i < n; i++) ls[i] += d;
   if (lb > la || starts.length) splice(ls, la + 1, lb - la, starts);
   const added = starts.length;
   // Widths not wanted (soft wrap: lines are as wide as the view): `max` is then stale, the caller knows.

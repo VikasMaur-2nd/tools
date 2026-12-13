@@ -438,6 +438,8 @@ interface RowsJob {
   inherit: number;
   tabs: boolean;
   keep: Map<string, number>;
+  /** The last call's counts, when this call has as many lines and copied the others from them. */
+  from: Int32Array | null;
 }
 
 export class Wrapper {
@@ -591,8 +593,18 @@ export class Wrapper {
   rows(text: Src, A: Int32Array, B: Int32Array, edit?: readonly [number, number, number], lines?: readonly [number, number]): Int32Array {
     const job = this.begin(text, A, B, false, edit, lines);
     this.fill(job, job.lo, job.hi);
+    const { from, out, lo, hi } = job;
+    let k = lo;
+    if (from) while (k < hi && out[k] === from[k]) k++;
+    this.same = from && k === hi ? from : null;
     return this.end(job);
   }
+
+  /**
+   * The counts the last rows() call returned, when this one's are equal to them (typing that adds no row):
+   * sums made of them stand. Else null.
+   */
+  same: Int32Array | null = null;
 
   /**
    * rows() of a text laid out afresh (nothing reused from the last call), in steps: call with a deadline
@@ -622,6 +634,7 @@ export class Wrapper {
   private begin(text: Src, A: Int32Array, B: Int32Array, fresh: boolean, edit?: readonly [number, number, number], lines?: readonly [number, number]): RowsJob {
     // (A call in steps not yet done is dropped: its arrays may be this one's.)
     this.stepping = null;
+    this.same = null;
     const n = A.length;
     this.flip ^= 1;
     const f = this.flip;
@@ -630,7 +643,7 @@ export class Wrapper {
     const out = this.recycle && this.outs[f]?.length === n ? this.outs[f] : (this.outs[f] = new Int32Array(n));
     const odd = this.recycle && this.odds[f]?.length === n ? this.odds[f] : (this.odds[f] = new Uint8Array(n));
     const cols = this.cols;
-    const job: RowsJob = { text, A, B, out, odd, fresh, lo: 0, hi: n, inherit: -1, tabs: false, keep: this.sized };
+    const job: RowsJob = { text, A, B, out, odd, fresh, lo: 0, hi: n, inherit: -1, tabs: false, keep: this.sized, from: null };
     if (!fresh) this.odd = odd;
     if (!cols) {
       out.fill(1);
@@ -681,6 +694,7 @@ export class Wrapper {
       odd.set(last.odd.subarray(0, lo));
       out.set(last.out.subarray(hi - dk, m), hi);
       odd.set(last.odd.subarray(hi - dk, m), hi);
+      if (!dk) job.from = last.out;
       // Lines [lo, hi) are lines [lo, hi - dk) edited: long ones hold other text if those did or the edit
       // brought some (or, rarely, until the line is next laid out afresh, held some it deleted). Only
       // where line counts show no fold opened or closed, and the views draw every row (they break such

@@ -298,6 +298,8 @@
   "dlg.indent": "Einrücken · Shift+Tab ausrücken",
   "dlg.fold": "Block am Cursor zuklappen",
   "dlg.unfold": "Block am Cursor aufklappen",
+  "dlg.moveLines": "Zeilen nach oben / unten verschieben",
+  "dlg.copyLines": "Zeilen nach oben / unten kopieren",
   "dlg.copyAll": "Alles kopieren (ohne Auswahl)",
   "dlg.undo": "Jede Änderung rückgängig machen",
   "dlg.jumpTree": "Zum Baum springen",

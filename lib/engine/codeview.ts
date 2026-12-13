@@ -74,6 +74,8 @@ interface Pos {
 }
 
 const cmp = (p: Pos, q: Pos) => p.line - q.line || p.col - q.col;
+/** From this many characters, a selection of lines read one at a time is copied in steps (see selectionLater). */
+const BIG_COPY = 1_000_000;
 let words: Intl.Segmenter;
 
 /** Text in a drawn row that isn't the line's own: bidi context, a fold's pill (and the closing line after it), labels. */
@@ -907,6 +909,53 @@ export class CodeView {
     return r && this.model.slice(r[0], r[1]);
   }
 
+  /**
+   * Copy of a big selection, when the view has a hook for it (the engine's, which hands the clipboard a promise
+   * and says when it is done): its text made in steps, never all at once.
+   */
+  onCopyLater: ((text: Promise<string[]>) => void) | null = null;
+
+  /**
+   * The selected text made in steps (a few ms each), for a big selection of lines read one at a time (a big
+   * document's pretty output: making 46 MB of it at once froze the page 1.4 s); null for any other.
+   */
+  selectionLater(): Promise<string[]> | null {
+    const r = this.selRange();
+    const m = this.model;
+    if (!r || r[1] - r[0] < BIG_COPY || !('line' in m)) return null;
+    const ls = this.ls;
+    const [a, b] = r;
+    const last = lineOfIn(ls, b);
+    let k = lineOfIn(ls, a);
+    const first = k;
+    const parts: string[] = [];
+    let run: string[] = [];
+    let size = 0;
+    return new Promise((done) => {
+      const step = () => {
+        const until = performance.now() + 8;
+        for (; k <= last && performance.now() < until; ) {
+          for (const stop = Math.min(last + 1, k + 256); k < stop; k++) {
+            const s = (m as LineModel).line(k);
+            const from = k === first ? a - ls[k] : 0;
+            const t = k === last ? s.slice(from, b - ls[k]) : (from ? s.slice(from) : s) + '\n';
+            run.push(t);
+            size += t.length;
+          }
+          if (size >= 1 << 20) {
+            parts.push(run.join(''));
+            run = [];
+            size = 0;
+          }
+        }
+        if (k <= last) return void setTimeout(step, 0);
+        if (run.length) parts.push(run.join(''));
+        done(parts);
+      };
+      step();
+    });
+  }
+
   /** Reads the text selected now, when called (null: nothing selected). A big selection's text is made only if asked for. */
   selectionReader(): (() => string) | null {
     const r = this.selRange();
@@ -941,6 +990,11 @@ export class CodeView {
   };
 
   private onCopy = (e: ClipboardEvent) => {
+    const later = this.onCopyLater && this.selectionLater();
+    if (later) {
+      e.preventDefault();
+      return this.onCopyLater!(later);
+    }
     const text = this.selectionText();
     if (text === null || !e.clipboardData) return;
     e.preventDefault();

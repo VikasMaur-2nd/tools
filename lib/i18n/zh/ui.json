@@ -292,6 +292,8 @@
   "dlg.indent": "缩进 · Shift+Tab 减少缩进",
   "dlg.fold": "折叠光标处的代码块",
   "dlg.unfold": "展开光标处的代码块",
+  "dlg.moveLines": "向上 / 向下移动行",
+  "dlg.copyLines": "向上 / 向下复制行",
   "dlg.copyAll": "全部复制（未选择内容时）",
   "dlg.undo": "撤销任何更改",
   "dlg.jumpTree": "跳转到树形视图",

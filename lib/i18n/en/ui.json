@@ -411,6 +411,8 @@
   "dlg.indent": "Indent · Shift+Tab outdent",
   "dlg.fold": "Fold block at caret",
   "dlg.unfold": "Unfold block at caret",
+  "dlg.moveLines": "Move lines up / down",
+  "dlg.copyLines": "Copy lines up / down",
   "dlg.copyAll": "Copy all (nothing selected)",
   "dlg.undo": "Undo any change",
   "dlg.jumpTree": "Jump to tree",

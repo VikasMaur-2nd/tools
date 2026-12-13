@@ -304,6 +304,8 @@
   "dlg.indent": "Indentar · Shift+Tab remove a indentação",
   "dlg.fold": "Recolher o bloco no cursor",
   "dlg.unfold": "Expandir o bloco no cursor",
+  "dlg.moveLines": "Mover linhas para cima / para baixo",
+  "dlg.copyLines": "Copiar linhas para cima / para baixo",
   "dlg.copyAll": "Copiar tudo (sem seleção)",
   "dlg.undo": "Desfazer alterações",
   "dlg.jumpTree": "Ir para a árvore",

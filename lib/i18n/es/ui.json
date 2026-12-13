@@ -304,6 +304,8 @@
   "dlg.indent": "Aplicar sangría · Shift+Tab para reducirla",
   "dlg.fold": "Contraer bloque en el cursor",
   "dlg.unfold": "Expandir bloque en el cursor",
+  "dlg.moveLines": "Mover líneas arriba / abajo",
+  "dlg.copyLines": "Copiar líneas arriba / abajo",
   "dlg.copyAll": "Copiar todo (sin selección)",
   "dlg.undo": "Deshacer cambios",
   "dlg.jumpTree": "Ir al árbol",

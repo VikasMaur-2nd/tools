@@ -292,6 +292,8 @@
   "dlg.indent": "들여쓰기 / Shift+Tab 내어쓰기",
   "dlg.fold": "커서 위치 블록 접기",
   "dlg.unfold": "커서 위치 블록 펼치기",
+  "dlg.moveLines": "줄을 위 / 아래로 이동",
+  "dlg.copyLines": "줄을 위 / 아래로 복사",
   "dlg.copyAll": "선택 항목이 없으면 전체 복사",
   "dlg.undo": "변경 사항 실행 취소",
   "dlg.jumpTree": "트리로 이동",
