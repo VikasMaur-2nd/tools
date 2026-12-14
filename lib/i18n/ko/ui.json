@@ -493,6 +493,7 @@
   "toast.htmlCompareCopied": "HTML 버튼을 복사했습니다. 두 문서는 서버가 아닌 버튼의 링크에 포함됩니다.",
   "toast.noShare": "이 브라우저는 공유 링크를 만들 수 없습니다",
   "toast.shareLinkTooLarge": "공유 링크가 너무 커서 열 수 없습니다",
+  "toast.hugeShareMax": "이 파일은 공유 링크로 만들기에 너무 큽니다(브라우저는 약 2MB까지의 링크만 엽니다). 대신 파일로 공유하세요.",
   "toast.sharedLoaded": "공유된 JSON을 불러왔습니다",
   "toast.linkLoadFailed": "링크를 열 수 없습니다. 연결을 확인한 다음 페이지를 새로고침해 주십시오.",
   "toast.sharedCompareLoaded": "공유된 비교를 불러왔습니다",

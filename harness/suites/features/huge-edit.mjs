@@ -1265,6 +1265,25 @@ test('huge edit: Repair JSON fixes what the normal path fixes; Sort input keys o
 
 // Convert to a language or a format, as on the normal path (its converters): the output in the view, copied and
 // downloaded; converted again after an edit; the whole-file commands are the picker's last choice.
+// Share in large-file mode: the document's text (edits included) in a link, as the normal path makes it; the link
+// opens it.
+test('huge edit: Share copies a link of the large file\'s document; the link opens it', async (t) => {
+  const { page } = t;
+  const small = join(dir, 'share-me.json');
+  writeFileSync(small, JSON.stringify({ shared: true, items: [1, 2, 3] }, null, 2));
+  await t.open('/');
+  await openHuge(t, small);
+  await page.evaluate(() => (window.__clip = null));
+  await page.locator('.hg-file').getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Copy link' }).click();
+  const url = await until(page, () => window.__clip, null, { timeout: 15_000 });
+  t.assert(typeof url === 'string' && /\/#a=/.test(url), 'a link copied', url);
+  await page.evaluate(() => localStorage.removeItem('tk:hugeMin'));
+  await page.goto(url);
+  t.check(await until(page, () => /"shared": true/.test(window.__vis('.app .ed textarea')?.value ?? ''), null, { timeout: 20_000 }), 'the link opens the document', await page.evaluate(() => (window.__vis('.app .ed textarea')?.value ?? '').slice(0, 60)));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
 // The Format view's output style, as the normal path's: Minify and String made from the document (copied, downloaded),
 // kept as the setting; Pretty shows its lines again.
 test('huge edit: the Format view shows Minify and String output, copied and downloaded; Pretty again', async (t) => {

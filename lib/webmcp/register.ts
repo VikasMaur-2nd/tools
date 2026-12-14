@@ -42,7 +42,12 @@ const page: Page = {
     }),
   convert: ({ target, rootName, tsStyle, csharpLib }) =>
     agent((e) => e.setConvert({ target, ...(rootName && { rootName }), ...(tsStyle && { tsStyle }), ...(csharpLib && { csharpLib }) })),
-  repair: () => agent((e) => e.repair()),
+  // (Large-file mode repairs off the page's thread: the document is read again once it's done.)
+  repair: () => withVia('agent', async () => {
+    const e = engine();
+    await e.repair();
+    await e.agentReady();
+  }),
   imported: (json, from) =>
     agent((e) => {
       e.replaceText(json, `Converted ${from.toUpperCase()} to JSON`);
@@ -68,6 +73,9 @@ const page: Page = {
   },
 };
 
+/** Tools that work whatever the open document's size: they don't read it. */
+const LARGE_OK = new Set<string>(['open_json', 'show_view', 'import_to_json']);
+
 /** Runs a tool for the agent. Its answer is text, failures included: the agent never sees why a call rejected. */
 async function call(tool: AgentTool, input: unknown): Promise<string> {
   let ok = false;
@@ -82,6 +90,8 @@ async function call(tool: AgentTool, input: unknown): Promise<string> {
       }
     }
     await engine().agentReady();
+    // (A large file over what the tools read whole: only what doesn't read it.)
+    if (engine().agentTooLarge() && !LARGE_OK.has(tool.name)) return 'The open file is too large for this tool (over 64 MB). The user can work on it in the page, or open a smaller document with open_json.';
     const r = await tool.run(args && typeof args === 'object' ? (args as Record<string, unknown>) : {}, page);
     ok = r.ok;
     // (Each tool keeps its answer within MAX_RESULT; this makes sure.)

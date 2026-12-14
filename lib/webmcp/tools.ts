@@ -50,8 +50,8 @@ export interface Page {
   format(o: { style: FormatStyle; sortKeys: boolean; indent?: IndentId }): void;
   /** Shows the Convert view with these options. */
   convert(o: { target: string; rootName?: string; tsStyle?: 'interface' | 'type'; csharpLib?: 'stj' | 'newtonsoft' }): void;
-  /** Repairs the document in place (undoable). */
-  repair(): void;
+  /** Repairs the document in place (undoable); a large file's repair settles once done. */
+  repair(): void | Promise<void>;
   /** Replaces the document with JSON made from it (undoable); `from` names what it was. */
   imported(json: string, from: ImportFrom): void;
   /** Opens Compare with `modified` beside the document. */
@@ -341,13 +341,13 @@ export const TOOLS: AgentTool[] = [
       'and returns the repaired JSON with a list of what was fixed.',
     inputSchema: NO_INPUT,
     annotations: { untrustedContentHint: true },
-    run(_, page) {
+    async run(_, page) {
       const d = page.doc();
       const p = parsed(d);
       if ('result' in p) return p.result;
       if (d.jwt || !p.res.issues.length || isLines(d)) return done(`The document is already valid ${isLines(d) ? 'JSON Lines' : formatName(d)}; there is nothing to repair.`);
       const fixed = issueList(d.src, p.res.issues);
-      page.repair();
+      await page.repair();
       const after = page.doc().text;
       if (after === d.text) return fail('The document could not be repaired: the result would be too large to make in the browser.');
       return done(`Repaired ${plural(p.res.issues.length, 'issue')}:\n${fixed}\n\nThe document now reads:\n${cap(after)}`);

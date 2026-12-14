@@ -507,6 +507,7 @@
   "toast.htmlCompareCopied": "Botão em HTML copiado. Os dois documentos ficam no link dele, não em um servidor.",
   "toast.noShare": "Seu navegador não consegue criar links de compartilhamento",
   "toast.shareLinkTooLarge": "Este link de compartilhamento é grande demais para abrir",
+  "toast.hugeShareMax": "Este arquivo é grande demais para um link de compartilhamento (os navegadores abrem links de até cerca de 2 MB). Compartilhe-o como arquivo.",
   "toast.sharedLoaded": "JSON compartilhado carregado",
   "toast.linkLoadFailed": "Não foi possível abrir o link. Verifique sua conexão e depois recarregue a página.",
   "toast.sharedCompareLoaded": "Comparação compartilhada carregada",

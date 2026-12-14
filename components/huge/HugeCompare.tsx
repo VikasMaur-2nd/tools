@@ -57,6 +57,11 @@ export function CompareSide({ s }: { s: HugeSession }) {
   }, [s]);
   const wrap = useHuge(s.ui, (u) => u.wrap);
   useEffect(() => ed.current?.setWrap(wrap), [wrap]);
+  const set = useHuge(s.ui, (u) => u.cmpSet);
+  useEffect(() => {
+    const e = ed.current;
+    if (set && e && e.text !== s.ui.get().cmpText) e.setValue(s.ui.get().cmpText, 0, false);
+  }, [s, set]);
   const put = (text: string, from: string | null) => {
     const e = ed.current;
     if (!e) return;

@@ -61,6 +61,16 @@ function FileBar({ s }: { s: HugeSession }) {
       </span>
       <span className="grow" />
       <EditButtons s={s} />
+      {/* (As the normal path's: the document in a link, made from its text: up to 16 MB, engine.ts HUGE_SHARE_MAX.) */}
+      <Menu label="Share" icon="share" tip="Share this JSON as a link or a button (nothing is uploaded)">
+        {(close) => (
+          <>
+            <MItem label="Copy link" onClick={() => act((e) => void e.share())} close={close} />
+            <MItem label="Copy Markdown button" onClick={() => act((e) => void e.share('markdown'))} close={close} />
+            <MItem label="Copy HTML button" onClick={() => act((e) => void e.share('html'))} close={close} />
+          </>
+        )}
+      </Menu>
       <Menu label="Input options">
         {(close) => (
           <>

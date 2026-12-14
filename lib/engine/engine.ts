@@ -36,6 +36,8 @@ import { TallScroll } from './tall';
 export type HeldKey = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
 const KEYS = { doc: 'jf:doc', file: 'jf:file', fmt: 'jf:fmt', settings: 'jf:settings', theme: 'jf:theme', cmp: 'jf:cmp' };
+/** Large-file mode's share link: documents up to this (characters); a longer link is far past the ~2 MB browsers open. */
+const HUGE_SHARE_MAX = 16 * 1024 * 1024;
 const INDENTS: Record<IndentId, string> = { '2': '  ', '4': '    ', tab: '\t' };
 const MAX_PERSIST = 2_500_000;
 const THEME_COLORS = { light: '#ffffff', dark: '#000000' };
@@ -1515,8 +1517,28 @@ export class Engine {
 
   // ── AI agents (WebMCP tools, lib/webmcp) ───────────────────────────────
 
+  /** Large-file mode is open (its hook answers). */
+  private hugeLive() {
+    return !!this.huge?.live();
+  }
+
+  /** Large-file mode's document as an agent's tools see it (read by agentReady; null: too large for them). */
+  private agentHuge: { text: string | null; res: ParseResult | null } | null = null;
+
+  /** Large-file mode is open with a document too large for an agent's tools (agentReady says). */
+  agentTooLarge() {
+    return this.hugeLive() && this.agentHuge?.text === null;
+  }
+
   /** Before an agent's tool runs: the JWT reader is loaded, so a JWT is read as one at once (it loads when idle otherwise). */
-  agentReady(): Promise<void> {
+  async agentReady(): Promise<void> {
+    // (Large-file mode: its document read whole, what's typed included, as the tools read the editor's.)
+    if (this.hugeLive()) {
+      const text = await this.huge!.text();
+      this.agentHuge = { text, res: text === null ? null : parse(text) };
+      return;
+    }
+    this.agentHuge = null;
     // (An input in another format is read by ./source: without it, it would look empty to the agent.)
     const source = this.inFmt !== 'json' ? this.loadSource().catch(() => undefined) : undefined;
     return Promise.all([this.loadJwt(), source]).then(() => undefined);
@@ -1524,6 +1546,8 @@ export class Engine {
 
   /** The open document as a command sees it, its parse finished now if it was still on its way. */
   agentDoc() {
+    const h = this.hugeLive() ? this.agentHuge : null;
+    if (h) return { text: h.text ?? '', res: h.res, src: h.text ?? '', jwt: null, format: 'json' as const };
     const res = this.fresh();
     const text = this.ed.text;
     return { text, res, src: this.decoded ?? text, jwt: this.jwt, format: this.inFmt };
@@ -1578,7 +1602,9 @@ export class Engine {
     );
   }
 
-  repair() {
+  repair(): Promise<void> | void {
+    // (Large-file mode: its own Repair, in place; resolves once done.)
+    if (this.hugeLive()) return this.huge!.reformat('repair');
     const r = this.fresh();
     if (r?.root && !r.issues.length) {
       this.toast('Already valid JSON, nothing to repair', 'info');
@@ -2725,6 +2751,8 @@ export class Engine {
   }
 
   loadCompare(text: string, name: string | null) {
+    // (Large-file mode: its Compare takes it.)
+    if (this.hugeLive()) return this.huge!.compare(text);
     const before = this.cmpName();
     store.set({ cmpFile: name });
     this.ed2.setValue(text, 0, false, [before, name]);
@@ -2899,8 +2927,9 @@ export class Engine {
         if (comparing) this.toast(`Link copied, but at ${size} it is too long for any browser to open (they stop at about 2 MB). Share the documents as files instead.`, 'err', undefined, 9000);
         else this.toast(`Link copied, but at ${size} it is too long for any browser to open (they stop at about 2 MB). Share the JSON as a file instead.`, 'err', { label: 'Download', run: () => this.download() });
       }
-    } catch {
-      this.toast("Your browser can't create share links", 'err');
+    } catch (e) {
+      if (e instanceof RangeError) this.toast('This file is too large for a share link (browsers open links up to about 2 MB). Share it as a file instead.', 'err', undefined, 7000);
+      else this.toast("Your browser can't create share links", 'err');
     }
   }
 
@@ -2910,14 +2939,19 @@ export class Engine {
   /** The link `share` makes (null: nothing to share). Rejects where the browser can't compress. */
   async shareUrl(): Promise<{ url: string; comparing: boolean } | null> {
     this.flushLoad();
-    const comparing = this.settings.view === 'compare';
+    const huge = this.hugeLive() ? this.huge! : null;
+    // (Large-file mode keeps its own view: Compare shows when it has a modified document to give.)
+    const comparing = huge ? huge.compared() !== null : this.settings.view === 'compare';
     // (From the Schema view, b is its schema: lib/link.ts.)
-    const schema = this.settings.view === 'schema' ? this.schemaShare?.() : undefined;
-    const a = this.ed.text;
-    const b = comparing ? this.ed2.text : (schema?.text ?? '');
+    const schema = this.settings.view === 'schema' && !huge ? this.schemaShare?.() : undefined;
+    // (Large-file mode: its document, read whole, up to HUGE_SHARE_MAX: a link longer than browsers open is no use.)
+    const whole = huge ? await huge.text() : null;
+    if (huge && (whole === null || whole.length > HUGE_SHARE_MAX)) throw new RangeError('too large to share');
+    const a = whole ?? this.ed.text;
+    const b = comparing ? (huge ? (huge.compared() ?? '') : this.ed2.text) : (schema?.text ?? '');
     if (!a.trim() && !b.trim()) return null;
     // Valid JSON travels minified (a shorter link) and opens formatted; anything else as typed.
-    const r = this.fresh();
+    const r = whole !== null ? parse(whole) : this.fresh();
     const rb = b.trim() ? parse(b) : null;
     const compact = (text: string, r: ParseResult | null) => (r?.root && !r.error && !r.issues.length ? formatDoc(text, r, '') : text);
     // (Another format travels as typed, and says what it is, and CSV how it reads.)
@@ -2925,9 +2959,9 @@ export class Engine {
     const s = this.settings;
     // The whole request now, as the page is at the click: nothing may change it while the link's code loads.
     const req: LinkRequest = {
-      a: a.trim() ? { text: this.jwt ? a.trim() : source ? a : compact(a, r) } : undefined,
+      a: a.trim() ? { text: this.jwt && !huge ? a.trim() : source && !huge ? a : compact(a, r) } : undefined,
       b: rb ? { text: compact(b, rb) } : undefined,
-      view: s.view,
+      view: huge ? (comparing ? 'compare' : 'format') : s.view,
       to: s.target,
       in: this.inFmt !== 'json' ? this.inFmt : undefined,
       flat: s.flat,
@@ -3315,6 +3349,7 @@ export class Engine {
       if (style && style !== was) track('format_option_changed', { option: 'style', value: style });
     }
     this.setSettings(patch);
+    this.huge?.style(this.settings.escape ? 'string' : this.settings.minify ? 'minify' : 'pretty');
     if (this.settings.view !== 'format') this.setView('format');
     else this.scheduleFormat(0);
   }
@@ -3796,6 +3831,7 @@ export class Engine {
       if (patch.csharpLib && patch.csharpLib !== s.csharpLib) track('convert_option_changed', { option: 'csharp_lib', value: patch.csharpLib });
     }
     this.setSettings(patch);
+    if (patch.target) this.huge?.target(patch.target);
     if (this.settings.view !== 'convert') this.setView('convert');
     else this.scheduleConvert(patch.rootName !== undefined ? 200 : 0);
   }

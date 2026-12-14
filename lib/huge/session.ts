@@ -86,6 +86,23 @@ export interface HugeHook {
   leave(): void;
   /** Soft wrap turned on or off (Alt+Z, the menus). */
   wrap(on: boolean): void;
+  /** Open (false once closed). */
+  live(): boolean;
+  /**
+   * The document's text as it is now (what's typed included), read whole: for an AI agent's tools and share links.
+   * Null: bigger than CONVERT_MAX, or closed.
+   */
+  text(): Promise<string | null>;
+  /** Compare's modified document while Compare shows (else null). */
+  compared(): string | null;
+  /** The Format view's output style chosen elsewhere (an agent, the palette). */
+  style(style: OutputStyle): void;
+  /** Convert's target chosen elsewhere. */
+  target(target: string): void;
+  /** Repair (or another rewrite) in place, as its command; resolves once done. */
+  reformat(kind: Reformat): Promise<void>;
+  /** Compare's modified document given (an agent's): Compare shows it. */
+  compare(text: string): void;
 }
 
 export interface HugeOpen {
@@ -273,6 +290,7 @@ export class HugeSession {
       feInfo: null,
       feReady: false,
       docVer: 0,
+      cmpSet: 0,
       cmpText: '',
       cmpName: null,
       // (A file too big to convert here: Convert opens on the whole-file commands.)
@@ -392,7 +410,39 @@ export class HugeSession {
       this.ui.set({ wrap: on });
       this.code?.setWrap(on);
     },
+    live: () => !this.dead,
+    text: () => this.wholeText(),
+    compared: () => (!this.dead && this.ui.get().view === 'compare' ? this.ui.get().cmpText : null),
+    style: (style) => {
+      if (!this.dead && style !== this.ui.get().style) {
+        this.ui.set({ style, conv: { ...this.ui.get().conv, error: null, note: null } });
+        void this.runConvert();
+      }
+    },
+    target: (target) => {
+      const c = this.ui.get().conv;
+      if (this.dead || target === c.target) return;
+      this.ui.set({ conv: { ...c, target, error: null, note: null } });
+      void this.runConvert();
+    },
+    reformat: (kind) => (this.dead ? Promise.resolve() : this.reformat(kind, 'toolbar')),
+    compare: (text) => {
+      if (this.dead) return;
+      this.setCompareText(text, null);
+      // (Compare's editor takes it, open already or when it opens.)
+      this.ui.set({ cmpSet: this.ui.get().cmpSet + 1 });
+      this.setView('compare');
+    },
   };
+
+  /** The document's text now, what's typed included, read whole (null: over CONVERT_MAX, closed, or unreadable). */
+  private async wholeText(): Promise<string | null> {
+    if (this.dead) return null;
+    await this.fe?.flush().catch(() => undefined);
+    const size = this.src.state().docSize ?? this.src.size;
+    if (this.dead || size > CONVERT_MAX) return null;
+    return this.src.textAt(0, size, size + 8).then((r) => (this.dead ? null : r.text), () => null);
+  }
 
   /** Leaves huge mode (`back`: the user closed it, back to the editor). */
   close(back = false) {

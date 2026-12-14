@@ -252,3 +252,35 @@ test("share_link: the page's own link, a Markdown button, and the link opens the
   const back = await exec(p2, 'format_json', { style: 'minified' });
   t.check(back === doc, 'the link opens the same document in a new tab', back);
 });
+
+// A large file (large-file mode, forced on a small one): the tools read its text whole, repair and format it there,
+// compare against it; past what they read (64 MB) they say so (not checked here: the size).
+test('a large file: read, repair, format, compare and share in large-file mode', { timeout: 120_000 }, async (t) => {
+  const page = t.page;
+  await t.open('/');
+  await waitTools(page);
+  await page.evaluate(() => localStorage.setItem('tk:hugeMin', '1'));
+  const { writeFileSync, mkdtempSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const file = join(mkdtempSync(join(tmpdir(), 'webmcp-')), 'team.json');
+  writeFileSync(file, '{"team": [{"id": 1, "name": "Ada"}, {"id": 2, "name": "Lin"},], "n": 2}');
+  await page.locator('.app:visible input[type=file]').setInputFiles(file);
+  t.assert(await until(() => page.evaluate(() => !!window.__vis('.hg-file')), { timeout: budget(page, 20_000), what: 'large-file mode' }).then(() => true, () => false), 'large-file mode opens');
+  let r = await untilTool(page, 'check_json', /trailing comma|fixable|not strict|issue/i, 20_000).catch(() => '');
+  t.check(/trailing comma|fixable|issue/i.test(r), 'check_json reads the large file', String(r).slice(0, 200));
+  r = await exec(page, 'repair_json');
+  const valid = (x) => { try { return JSON.parse(x).team[1].name === 'Lin'; } catch { return false; } };
+  t.check(/Repaired 1 issue/.test(r) && valid(r.split('now reads:\n')[1] ?? ''), 'repair_json repairs it in large-file mode', r.slice(0, 300));
+  r = await exec(page, 'get_json_value', { path: '$.team[1].name' });
+  t.check(/Lin/.test(r), 'get_json_value reads the repaired file', r.slice(0, 200));
+  await exec(page, 'format_json', { style: 'minified' });
+  t.check(await until(() => page.evaluate(() => /^\d*\{"team":\[\{"id":1/.test(document.querySelector('#hg-format-out .cv-rows')?.textContent ?? '')), { timeout: budget(page, 15_000), what: 'minified output' }).then(() => true, () => false), 'format_json: large-file mode shows Minify');
+  await exec(page, 'format_json', { style: 'pretty' });
+  r = await exec(page, 'compare_json', { modified: '{"team": [{"id": 1, "name": "Ada"}], "n": 1}' });
+  t.check(/change|differ/i.test(r), 'compare_json against the large file', r.slice(0, 200));
+  t.check(await until(() => page.evaluate(() => (document.querySelector('.hg-cmp .ed textarea')?.value ?? '').includes('"n": 1')), { timeout: budget(page, 10_000), what: "Compare's modified side" }).then(() => true, () => false), 'Compare shows the modified document');
+  r = await exec(page, 'share_link');
+  t.check(/#a=|\/#/.test(r), 'share_link makes a link of it', r.slice(0, 200));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
