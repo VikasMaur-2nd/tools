@@ -8,8 +8,9 @@ import { view } from '../../lib/app.mjs';
 import { WATCH_POSTS, opened, startProxy, swIdle, test } from '../platform/_helpers.mjs';
 import { bigFixture } from './_gen.mjs';
 import { copied, hash, reformat, settled, treeRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', serviceWorkers: 'allow', allowErrors: true, tags: ['breaker', 'offline'], timeout: 300_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', serviceWorkers: 'allow', allowErrors: true, tags: ['breaker', 'offline'], timeout: 300_000 });
 
 test('offline after one visit: a 3 MB strict file and a 3 MB loose file open, format and show', async (t) => {
   const proxy = await startProxy({ A: t.base });

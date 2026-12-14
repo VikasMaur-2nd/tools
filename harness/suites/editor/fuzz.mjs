@@ -10,8 +10,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { EXOTIC, SAFE } from '../../lib/fixtures.mjs';
 import * as H from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ page: false, timeout: 300_000 });
+defaults({ editorMax: EDITOR_MAX, page: false, timeout: 300_000 });
 
 // [document, mode, seed, edits, engines]: the old batch's jobs.
 const JOBS = [

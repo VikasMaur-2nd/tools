@@ -16,8 +16,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { bigFixture } from './_gen.mjs';
 import { MiB, browserMemoryByKind, hostAvailable } from './_mem.mjs';
 import { heavyLock } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['slow', 'breaker', 'pastes'], slots: 'all', width: 1400, height: 900, timeout: 1_800_000, allowErrors: true });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['slow', 'breaker', 'pastes'], slots: 'all', width: 1400, height: 900, timeout: 1_800_000, allowErrors: true });
 
 const PASTES = Number(process.env.BREAKER_PASTES || 30);
 const GAP = Number(process.env.BREAKER_PASTE_GAP || 700);

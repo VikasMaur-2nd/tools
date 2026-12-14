@@ -5,8 +5,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { copied, downloaded, inputText, load, loadAny, until, watchToasts } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 120_000 });
 
 const DOC = '{"b":[1,2,{"z":null,"a":"é"}],"a":1e400,"c":"x\\ny"}';
 const PRETTY = '{\n  "b": [\n    1,\n    2,\n    {\n      "z": null,\n      "a": "é"\n    }\n  ],\n  "a": 1e400,\n  "c": "x\\ny"\n}';

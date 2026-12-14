@@ -5,8 +5,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { copied, golden, hash, load, tableRows, treeRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 240_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 240_000 });
 
 const RECORD = (i) =>
   `  // record ${i}\n  {id: ${i}, 'name': 'user ${i}', "ok": True, "none": None, n: NaN, inf: -Infinity, hex: 0x${(i % 4096).toString(16)},` +

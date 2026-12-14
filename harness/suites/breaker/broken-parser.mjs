@@ -3,8 +3,9 @@
 // (analysed in the worker) in that order and in a hurry, and check each shows as it would in a fresh tab.
 // (Offline: platform/offline.mjs opens a big broken file in its offline pages.)
 import { defaults, test } from '../../lib/api.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', timeout: 180_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', timeout: 180_000 });
 
 const record = (i) => `{"id":${i},"name":"item ${i}","tags":["a","b"],"ok":true}`;
 /** ~2.8 MB: past the size the analysis worker takes (engine.ts WORKER_MIN). */

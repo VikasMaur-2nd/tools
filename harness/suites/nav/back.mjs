@@ -3,8 +3,10 @@
 // the engine, editors and views are rebuilt on DOM they already changed.
 import { defaults, test } from '../../lib/api.mjs';
 import { stalls } from '../../lib/perf.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['nav'], timeout: 180_000 });
+// (Its documents in the editor: from 8 MB a file opens in huge mode by default.)
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['nav'], timeout: 180_000 });
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 

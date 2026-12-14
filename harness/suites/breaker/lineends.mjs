@@ -7,8 +7,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { cursor, installHelpers, lineCol } from '../editor/_helpers.mjs';
 import { copied, hash, inputText, loadAny, MOD, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 300_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 300_000 });
 
 const F16 = { known: 'bug (main): a 2 MB+ file with CRLF line ends gets shifted values in the tree (BREAKER-REPORT F16)' };
 

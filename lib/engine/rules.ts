@@ -13,20 +13,25 @@ export const SOURCE_FORMATS: readonly SourceFormat[] = ['json', 'yaml', 'csv', '
 export const MAX_DOCUMENT = 300 * 1024 * 1024;
 
 /**
- * The editor's share of a device's memory: it takes documents of up to this many bytes per GB (navigator.deviceMemory,
- * 8 where a browser doesn't say, at most 8), so 64 MiB on a desktop. The editor holds a document whole, with its text, tree and
- * per-line tables in the page and a worker: about 8 bytes of memory for each byte (810 MB for 100 MB of pretty JSON
- * in Chromium). Huge-file mode reads a window of it at a time (60 MB for the same file, and its first lines shown
- * three times sooner), so a bigger one opens there.
+ * The editor's share of a device's memory: it takes JSON of up to this many bytes per GB (navigator.deviceMemory, 8
+ * where a browser doesn't say, at most 8), so 8 MiB on a desktop. The editor holds a document whole, with its text,
+ * tree and per-line tables in the page and a worker: about 8 bytes of memory for each byte (78 MB for 10 MB of pretty
+ * JSON in Chromium). Huge-file mode reads a window of it at a time (13 MB for the same file, fully checked in half the
+ * time), with the editor's tools, so a bigger one opens there: on the way to every document there (one engine).
  */
-const EDITOR_PER_GB = 8 * 1024 * 1024;
+const EDITOR_PER_GB = 1024 * 1024;
+/** Input in another format (CSV, YAML, XML, TOML): huge mode doesn't convert it yet, the editor up to this per GB. */
+const SOURCE_PER_GB = 8 * 1024 * 1024;
+
+/** File names the editor converts to JSON (huge mode doesn't yet: see sourceLimit). */
+export const CONVERTED_NAME = /\.(csv|tsv|ya?ml|xml|toml)$/i;
 
 /**
  * The biggest document the editor takes, in bytes of a file or characters of a paste (see EDITOR_PER_GB): bigger
  * ones open in huge-file mode. localStorage['tk:hugeMin'] (bytes) sets it instead, for checks of huge-file mode on
  * small files and of the editor on big ones.
  */
-export function editorLimit(): number {
+export function editorLimit(source = false): number {
   let forced: string | null = null;
   try {
     forced = localStorage.getItem('tk:hugeMin');
@@ -35,7 +40,7 @@ export function editorLimit(): number {
   }
   // (Up to 8 GB counted: Chromium reports up to 16 or 32 now, and the editor is no faster there.)
   const memory = Math.min(8, (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory || 8);
-  return Math.min(MAX_DOCUMENT, forced ? +forced : memory * EDITOR_PER_GB);
+  return Math.min(MAX_DOCUMENT, forced ? +forced : memory * (source ? SOURCE_PER_GB : EDITOR_PER_GB));
 }
 
 /** A fragment that asks for something (lib/link.ts reads it): a handoff, or documents (`a=` or `b=`). */

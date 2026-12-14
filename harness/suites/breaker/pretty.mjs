@@ -6,8 +6,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { downloaded, inputText, loadAny, MOD, openBytes, settled, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 300_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 300_000 });
 
 const NAMES = ['Ada', 'Zoë', '東京タワー', 'مرحبا بالعالم', 'שלום', '👩🏽‍💻🇯🇵', 'áé', 'İstanbul', 'ß straße', 'Ω'];
 const nest = (d) => (d ? { ['l' + d]: d % 2 ? [nest(d - 1)] : nest(d - 1) } : 'bottom');

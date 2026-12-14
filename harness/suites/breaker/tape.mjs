@@ -7,8 +7,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { MOD, copied, firstDiff, load, tableRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker', 'tape'], width: 1280, height: 900, timeout: 600_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker', 'tape'], width: 1280, height: 900, timeout: 600_000 });
 
 const TAPE_PAD = 2_100_000;
 

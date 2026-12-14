@@ -7,8 +7,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { command, docHash, hashText, view } from '../../lib/app.mjs';
 import { fixture } from '../../lib/fixtures.mjs';
 import { load, openBytes, settled, slow, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['slow', 'breaker'], slots: 2, timeout: 600_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['slow', 'breaker'], slots: 2, timeout: 600_000 });
 
 const BIG = 'bench-25mb';
 const SMALL = '{"small":true,"n":[1,2,3]}';

@@ -5,8 +5,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import * as app from '../../lib/app.mjs';
 import { installHelpers } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all' });
+defaults({ editorMax: EDITOR_MAX, engines: 'all' });
 
 const ROW = '{ "id": 1, "name": "Ada Lovelace", "email": "ada@example.com", "active": true, "role": "admin", "tags": ["math", "poetry"] }';
 const DOC =

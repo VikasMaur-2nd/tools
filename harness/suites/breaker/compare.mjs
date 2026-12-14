@@ -3,10 +3,11 @@
 // the same in every engine. A patch applied to the original gives the modified document.
 import { defaults, test } from '../../lib/api.mjs';
 import { golden, load, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
 // WebKit reports "ResizeObserver loop completed with undelivered notifications" on opening Compare (on
 // main too, see features/context-menu-compare): page errors are checked here without it.
-defaults({ engines: 'all', tags: ['breaker'], timeout: 120_000, width: 1280, height: 900, allowErrors: true });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 120_000, width: 1280, height: 900, allowErrors: true });
 
 const PAIRS = {
   basic: ['{"id":7,"name":"Ada","role":"admin","tags":["beta"],"meta":{"updatedAt":"2026-10-14T09:00:00Z"}}', '{"name":"Ada","id":7,"role":"editor","tags":["beta","staff"],"meta":{"updatedAt":"2026-10-15T08:30:00Z"}}'],

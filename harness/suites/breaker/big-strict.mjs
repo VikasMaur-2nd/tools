@@ -7,8 +7,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { CASES } from './_cases.mjs';
 import { copied, downloaded, golden, hash, load, reformat, settled, svgTexts, tableRows, treeRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 240_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 240_000 });
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const STRICT = Object.entries(CASES).filter(([name]) => name !== 'loose');

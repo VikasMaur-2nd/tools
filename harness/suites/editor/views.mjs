@@ -2,8 +2,9 @@
 // selftest/viewstats/views.mjs): each shows the new document and the status keeps the error.
 import { defaults, test } from '../../lib/api.mjs';
 import { slow } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: ['chromium', 'firefox'], tags: ['slow'], timeout: 180_000 });
+defaults({ editorMax: EDITOR_MAX, engines: ['chromium', 'firefox'], tags: ['slow'], timeout: 180_000 });
 
 const VIEWS = [
   // [tab name, panel, what shows the document]

@@ -27,8 +27,9 @@ import { OPEN_PHASES, cpuDuring, phases } from '../../lib/perf.mjs';
 import { bigFixture, fixtureSize } from './_gen.mjs';
 import { MiB, memorySampler } from './_mem.mjs';
 import { heavyLock } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['perf', 'slow', 'breaker'], slots: 'all', rounds: 1, timeout: process.env.BREAKER_HEAVY_LOCK ? 3_600_000 : 900_000, allowErrors: true });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['perf', 'slow', 'breaker'], slots: 'all', rounds: 1, timeout: process.env.BREAKER_HEAVY_LOCK ? 3_600_000 : 900_000, allowErrors: true });
 
 const VIEWS = (process.env.BREAKER_MEM_VIEWS ?? 'tree,table,graph').split(',').filter(Boolean);
 /** BREAKER_MEM_OUT=file: each run's metrics are appended to it as a JSON line when the run ends (a long run keeps what it measured). */

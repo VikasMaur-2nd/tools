@@ -72,7 +72,7 @@
   "home.faq.3.q": "Ist dieser JSON-Viewer privat?",
   "home.faq.3.a": "Ja. Parsen und Formatieren geschehen in deinem Browser, dein Dokument muss dein Gerät also nicht verlassen.",
   "home.faq.4.q": "Kann ich eine große JSON-Datei validieren?",
-  "home.faq.4.a": "Ja, in jeder Größe. Eine Datei über 64 MB öffnet sich in einem Modus für große Dateien, der sie stückweise von der Festplatte liest: Er prüft die ganze Datei, nennt die genaue Zeile und Spalte eines Fehlers und lässt dich die Datei schon während des Einlesens ansehen. Die Datei bleibt auf deinem Gerät.",
+  "home.faq.4.a": "Ja, in jeder Größe. Eine Datei über 8 MB öffnet sich in einem Modus für große Dateien, der sie stückweise von der Festplatte liest: Er prüft die ganze Datei, nennt die genaue Zeile und Spalte eines Fehlers und lässt dich die Datei schon während des Einlesens ansehen. Die Datei bleibt auf deinem Gerät.",
   "home.more.blog": "Mehr dazu im <blog>JSON-Blog von Tool Kumar</blog>, unter anderem mit einer praxisnahen Anleitung zum Formatieren und Validieren von JSON und der <origin>Entstehungsgeschichte von JSON</origin>.",
   "home.more.errors": "Ein Parserfehler wie Unexpected token oder Unexpected end of JSON input? <errors>Finde eine Lösung für deine JSON-Fehlermeldung</errors> in unseren Anleitungen zu JSON-Fehlern.",
   "home.more.resources": "Prüfe die Standardregeln mit der <reference>JSON-Syntaxreferenz</reference> oder lade <examples>JSON-Beispiele für APIs und Konfiguration</examples> für Dokumentation und Tests herunter.",

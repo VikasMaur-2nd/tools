@@ -43,3 +43,9 @@ export const hasFile = (p) => existsSync(p);
  * preview: {"x-vercel-protection-bypass":"<secret>","x-vercel-set-bypass-cookie":"true"}.
  */
 export const EXTRA_HEADERS = process.env.HARNESS_HEADERS ? JSON.parse(process.env.HARNESS_HEADERS) : {};
+
+/**
+ * The editor's limit the editor's own suites run with (bytes: harness/lib/browsers.mjs editorMax): their big documents
+ * stay in the editor, as huge mode's "Open in editor" keeps them, where by default a file from 8 MB opens in huge mode.
+ */
+export const EDITOR_MAX = 300 * 1024 * 1024;

@@ -7,8 +7,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { bigFixture } from './_gen.mjs';
 import { downloaded, golden, load, settled, svgTexts, tableRows, treeRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 120_000 });
 
 const waitRows = (page, sel, n = 1) => until(page, ([s, n]) => (window.__vis(s)?.childElementCount ?? 0) >= n || null, [sel, n], { timeout: 20_000 });
 

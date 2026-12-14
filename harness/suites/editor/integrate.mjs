@@ -2,8 +2,9 @@
 // the read-only code box, checks as you type, link colours, a big paste, and a long minified line.
 import { defaults, test } from '../../lib/api.mjs';
 import { slow } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', width: 1280, height: 900, timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', width: 1280, height: 900, timeout: 120_000 });
 
 const status = (page) => page.evaluate(() => document.querySelector('.lb-check')?.textContent?.trim() ?? '');
 const outText = (page) => page.evaluate(() => document.querySelectorAll('.link-builder .ed textarea')[1]?.value ?? '');

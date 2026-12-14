@@ -9,8 +9,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { view } from '../../lib/app.mjs';
 import { bigFixture } from './_gen.mjs';
 import { copied, golden, hash, loadAny, seenToasts, treeRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 120_000 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 

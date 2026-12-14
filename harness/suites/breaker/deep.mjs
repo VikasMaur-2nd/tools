@@ -3,8 +3,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { copied, hash, loadAny, seenToasts, tableRows, treeRows, until, watchToasts } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 120_000 });
 
 const arrays = (n) => '['.repeat(n) + '1' + ']'.repeat(n);
 const objects = (n) => '{"a":'.repeat(n) + '1' + '}'.repeat(n);

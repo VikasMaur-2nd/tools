@@ -3,8 +3,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { cpuDuring, heapAfterGC, OPEN_PHASES, phases, recordEvents, stalls, takeEvents } from '../../lib/perf.mjs';
 import { median, quantile } from '../../lib/stats.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ tags: ['perf'], engines: ['chromium', 'firefox'], timeout: 180_000 });
+defaults({ editorMax: EDITOR_MAX, tags: ['perf'], engines: ['chromium', 'firefox'], timeout: 180_000 });
 
 // Phases from choosing the file: text shown, "Valid JSON", sizes measured, Format output drawn.
 for (const doc of ['bench-1mb', 'mix-3mb', 'bench-10mb', 'bench-50mb']) {

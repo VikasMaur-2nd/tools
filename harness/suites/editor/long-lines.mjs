@@ -3,8 +3,9 @@
 // the document must be exact at every step.
 import { defaults, test } from '../../lib/api.mjs';
 import { edMode, installHelpers, json, model, slow, stepErrors, waitCursor, waitModel, withTmp } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', allowErrors: true });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', allowErrors: true });
 
 /** The old pretty-10k.json: line-10k (a bare array of bench records) pretty-printed losslessly (big integers stay exact). */
 function pretty10k(t) {

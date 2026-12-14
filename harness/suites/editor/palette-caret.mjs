@@ -6,8 +6,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { closePalette, command, openPalette } from '../../lib/app.mjs';
 import { cursor, installHelpers, waitCursor } from './_helpers.mjs';
 import { MOD, loadText, until } from '../features/_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', width: 1280, height: 860, tags: ['editor'] });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', width: 1280, height: 860, tags: ['editor'] });
 
 /** The status bar's Ln, Col once it has caught up with the caret (two equal readings 100 ms apart). */
 async function steady(page) {

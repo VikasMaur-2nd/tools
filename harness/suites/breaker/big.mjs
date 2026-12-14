@@ -8,12 +8,12 @@ import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
-import { DIRS } from '../../lib/env.mjs';
+import { DIRS, EDITOR_MAX } from '../../lib/env.mjs';
 import { bigFixture } from './_gen.mjs';
 import { clear, golden, hash, heavyLock, openAsText, reformat, seenToasts, settled, slow, tableRows, treeRows, until, watchToasts } from './_helpers.mjs';
 
 // (With the heavy lock a check may first wait in its queue for a long time: an hour then.)
-defaults({ engines: 'all', tags: ['slow', 'breaker'], slots: 'all', timeout: process.env.BREAKER_HEAVY_LOCK ? 3_600_000 : 600_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['slow', 'breaker'], slots: 'all', timeout: process.env.BREAKER_HEAVY_LOCK ? 3_600_000 : 600_000 });
 
 /** Opens fixture `name` through Open file and waits (scaled per engine) until the status settles. */
 async function open(t, name, { minutes = 3, reopen = true, binary = false } = {}) {
@@ -216,7 +216,7 @@ test('a 50 MB string: valid, and the tree shows it without freezing the page', a
   t.check(row.startsWith('root"abcdefghij ÄÖÜ 東京 \\n \\"q\\" 🚀 abcdefghij'), 'the row starts with the string', row.slice(0, 60));
 });
 
-test('a 200 MB string of non-ASCII text opens in large-file mode as valid JSON', async (t) => {
+test('a 200 MB string of non-ASCII text opens in large-file mode as valid JSON', { editorMax: 0 }, async (t) => {
   // (Too big for the editor since large-file mode starts at 64 MB: the editor's V8 Zone OOM in its worker, BREAKER-REPORT
   // F3, is out of reach. Only its bytes are read, a window at a time.)
   await heavyLock(t);

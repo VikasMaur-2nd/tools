@@ -4,8 +4,9 @@
 import { deflateRawSync } from 'node:zlib';
 import { defaults, test } from '../../lib/api.mjs';
 import { slow } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: ['chromium', 'webkit'], timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: ['chromium', 'webkit'], timeout: 120_000 });
 
 const enc = (t) => deflateRawSync(Buffer.from(t)).toString('base64url');
 const deep = (n) => '['.repeat(n) + '"TKLB"' + ']'.repeat(n);

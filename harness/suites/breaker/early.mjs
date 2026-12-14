@@ -9,8 +9,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { paste, view } from '../../lib/app.mjs';
 import { until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker', 'early'], timeout: 120_000, allowErrors: true });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker', 'early'], timeout: 120_000, allowErrors: true });
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const DOC = JSON.stringify({ name: 'early', list: [1, 2, { deep: true }], note: 'x' }, null, 2);

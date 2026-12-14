@@ -6,8 +6,9 @@
 // in a browser of its own.
 import { defaults, test } from '../../lib/api.mjs';
 import * as H from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ page: false });
+defaults({ editorMax: EDITOR_MAX, page: false });
 
 async function torture(t, name, rounds) {
   const k = H.slow(t);

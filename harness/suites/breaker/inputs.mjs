@@ -6,8 +6,9 @@ import { defaults, test } from '../../lib/api.mjs';
 import { command, view } from '../../lib/app.mjs';
 import { CASES } from './_cases.mjs';
 import { converted, copied, golden, load, tableRows, treeRows, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], timeout: 120_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], timeout: 120_000 });
 
 // Only an array or object has a table and a CSV; scalars and loose JSON get fewer outputs.
 const TARGETS = ['typescript', 'zod', 'json-schema', 'csharp', 'dart', 'java', 'python', 'go', 'kotlin', 'swift', 'php', 'rust', 'protobuf', 'csv', 'yaml', 'xml', 'toml', 'jsonl'];

@@ -6,8 +6,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { command } from '../../lib/app.mjs';
 import { MOD, copied, load, slow } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker', 'wrap'], width: 1280, height: 860, timeout: 300_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker', 'wrap'], width: 1280, height: 860, timeout: 300_000 });
 
 function wrapDoc(records) {
   const cjk = '漢字かなカナ한국어中文字符'.repeat(4);

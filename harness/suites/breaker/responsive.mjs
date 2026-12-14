@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import { defaults, test } from '../../lib/api.mjs';
 import { bigFixture } from './_gen.mjs';
 import { load, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['breaker'], slots: 2, timeout: 180_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['breaker'], slots: 2, timeout: 180_000 });
 
 test('a 2 MB file: no frame gap over 1 s from opening it until its sizes are measured', async (t) => {
   const { page } = t;

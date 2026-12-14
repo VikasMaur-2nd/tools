@@ -4,8 +4,9 @@
 import { defaults, test } from '../../lib/api.mjs';
 import { closePalette, openPalette } from '../../lib/app.mjs';
 import { hashText, installHelpers, slow, stepErrors, waitSettled } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', allowErrors: true, timeout: 240_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', allowErrors: true, timeout: 240_000 });
 
 const TARGETS = ['TypeScript', 'Zod schema', 'JSON Schema', 'C#', 'Dart', 'Java', 'Python (Pydantic)', 'Go', 'Kotlin', 'Swift', 'PHP', 'Rust (serde)', 'Protobuf (proto3)', 'CSV', 'Excel (.xlsx)', 'YAML', 'XML', 'TOML', 'JSON Lines (NDJSON)'];
 const STEPS = [

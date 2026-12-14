@@ -3,7 +3,7 @@
  * worker at once (its modules and Wasm load while the rest of huge mode's code does), then hands over to
  * ./open-rest.ts (the binary check, the source, the session and its viewer).
  */
-import { MAX_DOCUMENT, editorLimit } from '../engine/rules';
+import { CONVERTED_NAME, MAX_DOCUMENT, editorLimit } from '../engine/rules';
 import type { InputSource } from '../analytics/events';
 import { reportError } from '../analytics';
 import { rt } from '../i18n/ui';
@@ -14,8 +14,6 @@ import type { Started } from './open-rest';
 import type { HugeProgress } from './types';
 import type { kit } from './kit';
 
-/** Formats the normal path converts to JSON: not in huge mode yet (a streamed conversion comes later). */
-const CONVERTED = /\.(csv|tsv|ya?ml|xml|toml)$/i;
 
 /**
  * For trying the UI: `tk:hugeSim` ({"speed": bytes/s, "latency": ms}) plays an index over a small file parsed
@@ -75,7 +73,7 @@ export async function openHuge(host: HugeHost, file: File, source: InputSource, 
     }
     return null;
   }
-  if (!asText && CONVERTED.test(file.name)) {
+  if (!asText && CONVERTED_NAME.test(file.name)) {
     await strings;
     host.toast(`Converting ${file.name} to JSON isn't available for files this large yet`, 'err');
     return null;

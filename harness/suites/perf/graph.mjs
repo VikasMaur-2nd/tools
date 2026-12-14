@@ -3,8 +3,9 @@
 // how many frames are painted more than how long each one takes.
 import { defaults, test } from '../../lib/api.mjs';
 import { quantile } from '../../lib/stats.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ tags: ['perf'], engines: ['chromium'], timeout: 240_000, width: 1440, height: 900 });
+defaults({ editorMax: EDITOR_MAX, tags: ['perf'], engines: ['chromium'], timeout: 240_000, width: 1440, height: 900 });
 
 for (const doc of ['bench-1mb', 'bench-5mb']) {
   test(`graph pan on ${doc}`, async (t) => {

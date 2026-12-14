@@ -72,7 +72,7 @@
   "home.faq.3.q": "¿Este visor JSON es privado?",
   "home.faq.3.a": "Sí. El análisis y el formato se realizan en tu navegador, por lo que tu documento no necesita salir de tu dispositivo.",
   "home.faq.4.q": "¿Puedo validar un archivo JSON grande?",
-  "home.faq.4.a": "Sí, de cualquier tamaño. Un archivo de más de 64 MB se abre en un modo de archivos grandes que lo lee del disco por partes: comprueba el archivo completo, indica la línea y la columna exactas de un error y te deja explorarlo mientras se lee. El archivo se queda en tu dispositivo.",
+  "home.faq.4.a": "Sí, de cualquier tamaño. Un archivo de más de 8 MB se abre en un modo de archivos grandes que lo lee del disco por partes: comprueba el archivo completo, indica la línea y la columna exactas de un error y te deja explorarlo mientras se lee. El archivo se queda en tu dispositivo.",
   "home.more.blog": "Encontrarás más información en el <blog>blog de JSON de Tool Kumar</blog>, con una guía práctica para formatear y validar JSON y la <origin>historia del origen de JSON</origin>.",
   "home.more.errors": "¿Aparece un error del analizador como Unexpected token o Unexpected end of JSON input? <errors>Encuentra una solución para tu mensaje de error JSON</errors> en nuestras guías de errores.",
   "home.more.resources": "Consulta la <reference>referencia de sintaxis JSON</reference> para comprobar las reglas del estándar o descarga <examples>ejemplos de JSON para API y configuración</examples> para documentación y pruebas.",

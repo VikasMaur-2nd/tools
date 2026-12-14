@@ -457,7 +457,7 @@
     ]
   },
   "json-to-csv": {
-    "hash": "67d61e8bbc6a",
+    "hash": "e8c517e51241",
     "title": "JSON vers CSV : convertir des enregistrements",
     "description": "Convertissez un tableau JSON en CSV dans le navigateur, sans envoi au serveur. Tool Kumar aplatit les champs imbriqués en colonnes, comme profile.city.",
     "heading": "JSON vers CSV",
@@ -494,7 +494,7 @@
       },
       {
         "question": "Puis-je convertir un gros fichier JSON en CSV ?",
-        "answer": "Oui. Les fichiers jusqu'à 64 Mo s'ouvrent dans l'éditeur et se convertissent ici. Un fichier plus gros s'ouvre en mode gros fichiers, où « Convertir » écrit le CSV directement dans un fichier au fil de la lecture, avec les mêmes colonnes et règles, quelle que soit sa taille."
+        "answer": "Oui. Les fichiers jusqu'à 64 Mo se convertissent ici, avec un aperçu à copier ou à télécharger. Un fichier plus gros est écrit directement dans un fichier au fil de la lecture, avec les mêmes colonnes et règles, quelle que soit sa taille."
       }
     ]
   },
@@ -1373,7 +1373,7 @@
     ]
   },
   "jsonl-viewer": {
-    "hash": "3750996c48b0",
+    "hash": "517ad0ba7ba4",
     "title": "JSONL viewer : ouvrir des fichiers JSON Lines et NDJSON",
     "description": "Ouvrez un fichier .jsonl ou .ndjson dans le navigateur. Tool Kumar affiche ses enregistrements en arborescence ou en tableau, sans envoi au serveur.",
     "heading": "Visualiseur JSONL",
@@ -1417,7 +1417,7 @@
       },
       {
         "question": "Peut-il ouvrir un fichier JSONL de plusieurs gigaoctets ?",
-        "answer": "Oui. Un fichier de plus de 64 Mo s'ouvre en mode gros fichiers, qui lit les enregistrements depuis le disque au fil de la navigation au lieu de tous les charger, si bien que votre mémoire ne limite pas sa taille. Il peut aussi résumer les champs de tous les enregistrements et convertir ou découper le fichier."
+        "answer": "Oui. Un fichier de plus de 8 Mo s'ouvre en mode gros fichiers, qui lit les enregistrements depuis le disque au fil de la navigation au lieu de tous les charger, si bien que votre mémoire ne limite pas sa taille. Il peut aussi résumer les champs de tous les enregistrements et convertir ou découper le fichier."
       }
     ],
     "guides": [
@@ -1602,7 +1602,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "8ec22c8c8795",
+    "hash": "7fa6e58fa545",
     "title": "Ouvrir un gros fichier JSON de plusieurs Go",
     "description": "Ouvrez des fichiers JSON et JSON Lines de plusieurs Go dans le navigateur. Parcourez-les dès la lecture, cherchez, modifiez, découpez, convertissez en CSV.",
     "heading": "Visualiseur de gros fichiers JSON",
@@ -1614,26 +1614,26 @@
     ],
     "intro": "Ouvrez un fichier JSON ou JSON Lines de n'importe quelle taille, même plus gros que la mémoire de votre ordinateur. Parcourez-le en arborescence, en tableau, en graphe ou en texte pendant qu'il est encore lu, faites-y des recherches, accédez à un chemin, voyez la structure de tous les enregistrements, modifiez-le et enregistrez-le, ou découpez-le et convertissez-le en CSV. Le fichier est lu depuis votre disque dans ce navigateur et n'est jamais envoyé.",
     "modeLabel": "Arborescence pour fichiers de toute taille",
-    "exampleLabel": "Un petit exemple remplace ici votre fichier. Ouvrez le vôtre : au-delà de 64 Mo, il s'ouvre en mode gros fichiers, qui affiche dans la barre d'état la progression de la lecture, puis la taille, les lignes et les nœuds du fichier.",
+    "exampleLabel": "Un petit exemple remplace ici votre fichier. Ouvrez le vôtre : au-delà de 8 Mo, il s'ouvre en mode gros fichiers, qui affiche dans la barre d'état la progression de la lecture, puis la taille, les lignes et les nœuds du fichier.",
     "steps": [
-      "Choisissez « Ouvrir un fichier », avec Ctrl+O ou ⌘O sur Mac, ou faites glisser le fichier sur la page. Un fichier de plus de 64 Mo s'ouvre en mode gros fichiers. Un fichier .json.gz ou .jsonl.gz est d'abord décompressé.",
+      "Choisissez « Ouvrir un fichier », avec Ctrl+O ou ⌘O sur Mac, ou faites glisser le fichier sur la page. Un fichier de plus de 8 Mo s'ouvre en mode gros fichiers. Un fichier .json.gz ou .jsonl.gz est d'abord décompressé.",
       "Parcourez-le tout de suite : la barre d'état indique la part déjà indexée et le temps restant. Dépliez l'« Arborescence » ou passez à « Formater », « Tableau » ou « Graphe ». Les grands tableaux JSON affichent 1 000 éléments à la fois, avec des boutons pour voir les suivants et aller à un indice.",
       "Appuyez sur Ctrl+F, ⌘F sur Mac, pour chercher dans tout le fichier, ou sur Ctrl+G, ⌘G sur Mac, pour aller à une ligne, une rangée ou un chemin comme $.records[120000].email.",
       "Ouvrez « Structure » pour voir les types, les effectifs et les valeurs de chaque chemin dans tous les enregistrements, ou « Convertir » pour écrire du CSV, du JSON Lines, des parties découpées ou les enregistrements qui remplissent vos conditions dans un nouveau fichier.",
-      "Modifiez des valeurs dans l'arborescence, le tableau ou le graphe, ou le texte dans la vue « Formater », puis appuyez sur Ctrl+S, ⌘S sur Mac, pour enregistrer."
+      "Modifiez le texte à gauche, ou des valeurs dans l'arborescence, le tableau ou le graphe, puis appuyez sur Ctrl+S, ⌘S sur Mac, pour enregistrer."
     ],
     "options": [
-      "Les fichiers de plus de 64 Mo s'ouvrent en mode gros fichiers, tout comme un texte collé de cette taille, et sur un appareil qui signale peu de mémoire, des fichiers plus petits aussi. Les autres s'ouvrent dans l'éditeur habituel, qui a tous les outils, et « Ouvrir dans l'éditeur » y amène un fichier jusqu'à 300 Mo.",
+      "Les fichiers de plus de 8 Mo s'ouvrent en mode gros fichiers, tout comme un texte collé de cette taille, et sur un appareil qui signale peu de mémoire, des fichiers plus petits aussi. « Ouvrir dans l'éditeur » amène un fichier jusqu'à 300 Mo dans l'éditeur habituel.",
       "Les fichiers .jsonl et .ndjson s'ouvrent comme une liste d'enregistrements. Un fichier .json qui contient plusieurs valeurs à la suite s'ouvre aussi comme une liste, avec un avertissement.",
       "L'enregistrement dans le même fichier fonctionne dans Chrome et Edge, une fois que le navigateur a demandé l'autorisation. Il vide l'historique d'annulation ; enregistrer sous un autre nom le conserve. Firefox et Safari téléchargent plutôt le fichier modifié. Les modifications non enregistrées sont conservées dans ce navigateur et proposées de nouveau quand vous rouvrez le même fichier.",
       "Un gros fichier .gz est décompressé dans le stockage du navigateur avant de s'ouvrir ; il lui faut donc assez d'espace disque libre pour sa taille complète. Dans Firefox et Safari, les résultats de « Convertir » y sont aussi stockés avant le téléchargement. Une fenêtre de navigation privée peut ne pas autoriser ce stockage.",
       "La modification et « Convertir » sont disponibles une fois le fichier entièrement indexé, et « Convertir » exige un fichier sans erreur. « Structure » peut démarrer pendant que le fichier est encore lu.",
-      "« Rechercher » trouve le texte tel qu'il est écrit dans le fichier, sans expressions régulières. « Comparer » et « Réparer l'entrée » fonctionnent avec des documents jusqu'à 300 Mo."
+      "« Rechercher » trouve le texte tel qu'il est écrit dans le fichier, sans expressions régulières. La conversion vers un langage ou un format, « Comparer », « Schéma » et « Réparer le JSON » fonctionnent avec des fichiers jusqu'à 64 Mo."
     ],
     "faqs": [
       {
         "question": "Comment ouvrir un gros fichier JSON ?",
-        "answer": "Ouvrez cette page dans un navigateur récent sous Windows, macOS ou Linux, choisissez « Ouvrir un fichier », avec Ctrl+O ou ⌘O sur Mac, ou faites glisser le fichier sur la page. Les fichiers de plus de 64 Mo s'ouvrent en mode gros fichiers : les premières lignes apparaissent tout de suite et le reste est lu en arrière-plan. Rien n'est installé ni envoyé."
+        "answer": "Ouvrez cette page dans un navigateur récent sous Windows, macOS ou Linux, choisissez « Ouvrir un fichier », avec Ctrl+O ou ⌘O sur Mac, ou faites glisser le fichier sur la page. Les fichiers de plus de 8 Mo s'ouvrent en mode gros fichiers : les premières lignes apparaissent tout de suite et le reste est lu en arrière-plan. Rien n'est installé ni envoyé."
       },
       {
         "question": "Que faire quand un fichier JSON est trop gros pour être ouvert ?",
@@ -1649,7 +1649,7 @@
       },
       {
         "question": "Puis-je modifier un gros fichier JSON et l'enregistrer ?",
-        "answer": "Oui. Modifiez, renommez, insérez, dupliquez ou supprimez des valeurs depuis l'arborescence, le tableau ou le graphe, ou modifiez le texte dans la vue « Formater », avec annulation et rétablissement. Chaque modification ne relit qu'environ un mégaoctet autour d'elle ; même un fichier de 10 Go se met donc à jour sans attente. Chrome et Edge enregistrent dans le même fichier ; Firefox et Safari téléchargent la copie modifiée."
+        "answer": "Oui. Modifiez le texte à gauche, ou modifiez, renommez, insérez, dupliquez ou supprimez des valeurs depuis l'arborescence, le tableau ou le graphe, avec annulation et rétablissement. Chaque modification ne relit qu'environ un mégaoctet autour d'elle ; même un fichier de 10 Go se met donc à jour sans attente. Chrome et Edge enregistrent dans le même fichier ; Firefox et Safari téléchargent la copie modifiée."
       }
     ],
     "guides": [

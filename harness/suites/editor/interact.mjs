@@ -3,8 +3,9 @@
 // command mid-parse. Each must end with the right document shown and a final status.
 import { defaults, test } from '../../lib/api.mjs';
 import { slow } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ engines: 'all', tags: ['slow'], slots: 'all', timeout: 240_000 });
+defaults({ editorMax: EDITOR_MAX, engines: 'all', tags: ['slow'], slots: 'all', timeout: 240_000 });
 
 const st = (page) => page.evaluate(() => (window.__vis('.statusbar .st')?.textContent ?? '').trim());
 const stats = (page) => page.evaluate(() => (window.__vis('.statusbar .stats')?.textContent ?? '').trim());

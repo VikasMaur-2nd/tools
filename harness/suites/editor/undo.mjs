@@ -5,8 +5,9 @@
 // removed in PR #14: every document is editable now.)
 import { defaults, test } from '../../lib/api.mjs';
 import * as H from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
-defaults({ tags: ['slow'], slots: 'all', timeout: 600_000 });
+defaults({ editorMax: EDITOR_MAX, tags: ['slow'], slots: 'all', timeout: 600_000 });
 
 /** The 600-user document, kept in the page (window.__text grows with every paste), and a freeze recorder. */
 const SETUP = () => {

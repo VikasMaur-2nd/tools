@@ -148,6 +148,15 @@ const BENIGN_ERRORS = /ResizeObserver loop (completed with undelivered notificat
  * default: registering the app's worker precaches every chunk, which only offline tests want), clipboard
  * (stubbed by default), launch (browser launch options), context (raw Playwright context options).
  */
+/** The editor's limit for a context's pages (localStorage['tk:hugeMin']), unless one is set already. */
+const EDITOR_MAX = (max) => {
+  try {
+    if (localStorage.getItem('tk:hugeMin') === null) localStorage.setItem('tk:hugeMin', String(max));
+  } catch {
+    /* storage refused (a sandboxed page) */
+  }
+};
+
 export async function openPage(engine, opts = {}) {
   const browser = await getBrowser(engine, opts.launch);
   opts.signal?.throwIfAborted();
@@ -172,6 +181,9 @@ export async function openPage(engine, opts = {}) {
       ...(opts.legacy ? [context.addInitScript(() => (window.__tkLegacy = true))] : []),
       ...(opts.clipboard !== false ? [context.addInitScript(CLIPBOARD_STUB)] : []),
       ...(process.env.HARNESS_UI_FONT ? [context.addInitScript(UI_FONT, process.env.HARNESS_UI_FONT)] : []),
+      // (`editorMax`: the editor takes documents up to this many bytes, unless the page set it: the editor's own suites,
+      // whose big documents would open in huge-file mode by default, from 8 MB. See lib/engine/rules.ts editorLimit.)
+      ...(opts.editorMax ? [context.addInitScript(EDITOR_MAX, opts.editorMax)] : []),
     ]);
     const errors = [];
     const watched = new WeakSet();

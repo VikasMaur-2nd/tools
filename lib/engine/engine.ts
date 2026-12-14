@@ -21,7 +21,7 @@ import type { Place } from '../convert/import';
 import { rt } from '../i18n/ui';
 import { idle, soon } from './idle';
 import { Doc, lf } from './doc';
-import { MAX_DOCUMENT, editorLimit, formatOf, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
+import { CONVERTED_NAME, MAX_DOCUMENT, editorLimit, formatOf, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
 import { PRIVATE, reportError, track } from '../analytics';
 import { noteLoad, watchPastes } from '../analytics/load';
 import { getDiffMenu, getEngine } from './instance';
@@ -2443,7 +2443,7 @@ export class Engine {
 
   /**
    * Huge-file mode's code and its next worker, loaded while a file is being picked or dragged in (a file from
-   * 64 MB opens there: see editorLimit), so its first lines don't wait for them.
+   * 8 MB opens there: see editorLimit), so its first lines don't wait for them.
    */
   private hugeWarm: Promise<typeof import('../huge/open')> | null = null;
   private warmHuge() {
@@ -2472,7 +2472,7 @@ export class Engine {
     this.markOutput = true;
     // Too big for the editor (see editorLimit): huge-file mode reads it a window at a time (lib/huge, loaded only now).
     // (A .gz file is decompressed there too: to the editor when it is small.)
-    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit() || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (this.huge = h ?? this.huge), () => this.toast(`Couldn't read ${f.name}`, 'err'));
+    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(CONVERTED_NAME.test(f.name)) || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (this.huge = h ?? this.huge), () => this.toast(`Couldn't read ${f.name}`, 'err'));
     // A big file shows it is being opened while it is read too.
     const before = store.get().status;
     let reading: Status | null = null;
@@ -2529,9 +2529,10 @@ export class Engine {
    * the document it had, back when huge mode's file is closed. True if it went there.
    */
   private bigPaste = (text: string, source: InputSource = 'paste') => {
-    if (text.length <= editorLimit()) return false;
+    const name = this.pastedName(text);
+    if (text.length <= editorLimit(CONVERTED_NAME.test(name))) return false;
     // (Its huge_opened event says it was pasted.)
-    void this.loadFile(new File([text], this.pastedName(text), { type: 'text/plain' }), source);
+    void this.loadFile(new File([text], name, { type: 'text/plain' }), source);
     return true;
   };
 
@@ -3092,7 +3093,7 @@ export class Engine {
       if (big) {
         body = await res.blob();
         if (signal.aborted) return null;
-        if (body.size > editorLimit()) {
+        if (body.size > editorLimit(CONVERTED_NAME.test(name))) {
           big(new File([body], name, { type: body.type }), url.hostname);
           return null;
         }
