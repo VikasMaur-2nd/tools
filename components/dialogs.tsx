@@ -127,6 +127,8 @@ const HUGE_EDITS: Command[] = [
   hugeCmd('huge-delete', 'Edit', 'Delete', 'Delete', 'remove'),
   hugeCmd('huge-format', 'Edit', 'Format input in place', 'Shift+Alt+F', 'beautify pretty print indent'),
   hugeCmd('huge-minify', 'Edit', 'Minify input in place', '', 'compress uglify one line compact'),
+  hugeCmd('huge-sort', 'Edit', 'Sort input keys A to Z', '', 'order alphabetical'),
+  hugeCmd('huge-repair', 'Edit', 'Repair JSON', '', 'fix broken invalid trailing comma quotes'),
 ];
 
 const HUGE_COMMANDS = new Set([

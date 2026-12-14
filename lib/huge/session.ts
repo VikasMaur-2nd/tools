@@ -10,6 +10,7 @@ import { formatPath, parsePath } from '../json/path';
 import { rt } from '../i18n/ui';
 import { reportError, track } from '../analytics';
 import { store } from '../engine/store';
+import type { FormatJob } from './format.worker';
 import { MAX_DOCUMENT } from '../engine/rules';
 import type { ReactNode } from 'react';
 import type { Portal } from './kit';
@@ -107,11 +108,14 @@ export interface FormatEditApi {
   top(): number;
 }
 
-/** `text` re-indented with `indent` in a worker of its own (format.worker.ts); null: not strict JSON. */
-function reindentOff(text: string, indent: string): Promise<string | null> {
+/** What reformat writes: Format input, Minify input, Sort keys (A to Z), Repair. */
+export type Reformat = 'format' | 'minify' | 'sort' | 'repair';
+
+/** A document written again in a worker of its own (format.worker.ts): `out` null when it isn't JSON. */
+function reformatOff(job: FormatJob): Promise<{ out: string | null; fixed: number }> {
   return new Promise((done, fail) => {
     const w = new Worker(new URL('./format.worker.ts', import.meta.url));
-    w.onmessage = (e: MessageEvent<string | null>) => {
+    w.onmessage = (e: MessageEvent<{ out: string | null; fixed: number }>) => {
       w.terminate();
       done(e.data);
     };
@@ -119,7 +123,7 @@ function reindentOff(text: string, indent: string): Promise<string | null> {
       w.terminate();
       fail(new Error(e.message));
     };
-    w.postMessage({ text, indent });
+    w.postMessage(job);
   });
 }
 
@@ -1398,42 +1402,47 @@ export class HugeSession {
   }
 
   /**
-   * Format input (or Minify input) in place, as on the normal path: the document re-indented with the tool's indent
-   * (none: minified), one undo step. Strict JSON of one value, up to FORMAT_MAX.
+   * Format input, Minify input, Sort keys or Repair, in place, as on the normal path: the document written again with
+   * the tool's indent (Minify: none), fixable issues fixed (Repair: more), one undo step. One value, up to FORMAT_MAX.
    */
-  async reformat(minify: boolean, from: EditFrom = 'key') {
+  async reformat(kind: Reformat, from: EditFrom = 'key') {
     if (!this.canEdit()) return;
     const st = this.src.state();
     if (st.jsonl || st.multi) return this.host.toast('Formatting in place works on one JSON value: Convert saves a formatted copy', 'info');
-    if (st.status && st.status.kind !== 'valid') return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
+    const status = st.status?.kind ?? 'valid';
+    if (kind === 'repair' && status === 'valid') return this.host.toast('Already valid JSON, nothing to repair', 'info');
+    if (kind !== 'repair' && status === 'error') return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
     const size = st.docSize ?? this.src.size;
     if (size > FORMAT_MAX) return this.host.toast(rt('Formatting in place works on files up to {max}: Convert saves a formatted copy', { max: rt.bytes(FORMAT_MAX) }), 'info');
     await this.fe?.flush();
     if (this.dead) return;
     this.setEdit({ busy: true });
-    let out: string | null = null;
+    let r: { out: string | null; fixed: number } = { out: null, fixed: 0 };
     let same = false;
-    // (The value's bytes: what's around it, a byte order mark or the spaces after it, stays.)
+    // (Valid, the value's bytes: what's around it, a byte order mark or the spaces after it, stays. Else the whole
+    // file: what's around a broken value may be what's broken.)
     let a = 0;
     let b = size;
     try {
-      const root = await this.src.root();
-      if (root.at >= 0 && root.end > root.at) [a, b] = [root.at, root.end];
+      if (status === 'valid') {
+        const root = await this.src.root();
+        if (root.at >= 0 && root.end > root.at) [a, b] = [root.at, root.end];
+      }
       const { text, bad } = await this.src.textAt(a, b, b - a + 8);
-      // (Bytes that aren't UTF-8 would come back changed: not re-written.)
+      // (Bytes that aren't UTF-8 would come back changed: not written again.)
       if (!bad?.length) {
-        out = await reindentOff(text, minify ? '' : this.host.indent);
-        same = out === text;
+        r = await reformatOff({ text, indent: kind === 'minify' ? '' : this.host.indent, sortKeys: kind === 'sort', repair: kind === 'repair' });
+        same = r.out === text;
       }
     } catch (e) {
       this.failed(e);
     }
     if (this.dead) return;
     this.setEdit({ busy: false });
-    if (out === null) return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
-    const done = rt(minify ? 'Minified input' : 'Formatted input');
+    if (r.out === null) return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
+    const done = rt(kind === 'minify' ? 'Minified input' : kind === 'sort' ? 'Sorted keys' : 'Formatted input') + (r.fixed ? `${rt(' · ')}${rt.n(r.fixed, 'fixed {n} issue', 'fixed {n} issues')}` : '');
     if (same) return this.host.toast(`${done}${rt(' · ')}${rt('no changes')}`, 'info');
-    if (await this.edit({ op: minify ? 'minify' : 'format', a, b, text: out }, from)) {
+    if (await this.edit({ op: kind, a, b, text: r.out }, from)) {
       const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
       this.host.toast(`${done}${rt(' · ')}${rt('{mod}Z to undo', { mod })}`, 'ok');
     }
@@ -1887,7 +1896,7 @@ export class HugeSession {
     // The editor's commands, as on the normal path: Format input (Shift+Alt+F, and Use formatted output: Ctrl+Enter,
     // the output being the document pretty), Minify input (Ctrl+Shift+Enter). Wrap isn't here yet.
     if ((e.altKey && e.shiftKey && !mod && e.code === 'KeyF') || (mod && !e.altKey && e.key === 'Enter')) {
-      void this.reformat(mod && e.shiftKey);
+      void this.reformat(mod && e.shiftKey ? 'minify' : 'format');
       return true;
     }
     if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyZ') {
@@ -1964,9 +1973,13 @@ export class HugeSession {
       case 'huge-delete':
         return void this.removeSel(from);
       case 'huge-format':
-        return void this.reformat(false, from);
+        return void this.reformat('format', from);
       case 'huge-minify':
-        return void this.reformat(true, from);
+        return void this.reformat('minify', from);
+      case 'huge-sort':
+        return void this.reformat('sort', from);
+      case 'huge-repair':
+        return void this.reformat('repair', from);
     }
   }
 

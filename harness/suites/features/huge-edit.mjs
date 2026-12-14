@@ -1236,3 +1236,29 @@ test('huge edit: Format input re-indents a minified file in place, Minify input 
   t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').startsWith('{\n  "meta"'), null, { timeout: 10_000 }), 'undone: indented again', (await feText(page)).slice(0, 40));
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// Repair and Sort keys, from the palette, as on the normal path: the whole file written again, one undo step each.
+test('huge edit: Repair JSON fixes what the normal path fixes; Sort input keys orders the names', async (t) => {
+  const { page } = t;
+  const broken = join(dir, 'repair-me.json');
+  writeFileSync(broken, '{\n  "zeta": [1, 2,],\n  "alpha": {"y": true, "x": null,},\n}\n');
+  await t.open('/');
+  await page.evaluate(() => localStorage.setItem('tk:hugeMin', '0'));
+  await page.locator('.app:visible input[type=file]').setInputFiles(broken);
+  t.assert(await until(page, () => /Not strict JSON/.test(window.__vis('.hg .banner')?.textContent ?? ''), null, { timeout: 15_000 }), 'the issues said');
+  const run = async (title) => {
+    await page.keyboard.press(`${MOD}+k`);
+    await until(page, () => !!document.querySelector('dialog.palette')?.open, null);
+    await page.keyboard.type(title);
+    await until(page, (s) => (document.querySelector('dialog.palette [role=option][aria-selected=true]')?.textContent ?? '').includes(s), title);
+    await page.keyboard.press('Enter');
+  };
+  await run('Repair JSON');
+  t.check(await toasted(page, /Formatted input · fixed 3 issues/), 'repaired, the issues counted', await toasts(page));
+  t.check(await until(page, () => /^Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? '') && !window.__vis('.hg .banner'), null, { timeout: 10_000 }), 'valid now', await page.evaluate(() => window.__vis('.hg-sb')?.textContent));
+  await run('Sort input keys');
+  t.check(await toasted(page, /Sorted keys/), 'sorted, said so', await toasts(page));
+  t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? document.querySelector('#hg-raw')?.textContent ?? '').replace(/\s+/g, '').startsWith('{"alpha":{"x":null,"y":true},"zeta":[1,2]}'), null, { timeout: 10_000 }), 'the names in order', (await feText(page)).slice(0, 60));
+  t.check(/Edited · 2 changes/.test(await edited(page)), 'two changes', await edited(page));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

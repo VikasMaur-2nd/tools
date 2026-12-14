@@ -1,17 +1,35 @@
 /**
- * Large-file mode's Format input and Minify input (session.ts reformat): the document's text re-indented off the
- * page's thread, as the normal path's reindent does (strict JSON only: null otherwise).
+ * Large-file mode's Format input, Minify input, Sort keys and Repair (session.ts reformat): the document's text
+ * written again off the page's thread, as the normal path does: strict JSON re-indented straight from its text,
+ * else parsed (fixable issues fixed, `repair`: more of them) and written from its tree. `out` null: it couldn't be
+ * read as JSON; `fixed`: the issues fixed.
  */
 import '../json/requote';
-import { reindent } from '../json/format';
+import { formatDoc, reindent } from '../json/format';
+import { parse } from '../json/parser';
 
-self.onmessage = (e: MessageEvent<{ text: string; indent: string }>) => {
-  const { text, indent } = e.data;
+export interface FormatJob {
+  text: string;
+  indent: string;
+  sortKeys?: boolean;
+  repair?: boolean;
+}
+
+self.onmessage = (e: MessageEvent<FormatJob>) => {
+  const { text, indent, sortKeys = false, repair = false } = e.data;
   let out: string | null = null;
+  let fixed = 0;
   try {
-    out = reindent(text, indent);
+    out = sortKeys || repair ? null : reindent(text, indent);
+    if (out === null) {
+      const res = parse(text, { repair });
+      if (res.root && !res.error) {
+        out = formatDoc(text, res, indent, sortKeys);
+        fixed = res.issues.length;
+      }
+    }
   } catch {
     out = null;
   }
-  self.postMessage(out);
+  self.postMessage({ out, fixed });
 };
