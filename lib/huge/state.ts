@@ -3,6 +3,8 @@ import type { FindView } from './find';
 import type { ValueKind } from './edits';
 import type { IndexState, LineMode, Seg } from './source';
 
+export type OutputStyle = 'pretty' | 'minify' | 'string';
+
 export type HugeView = 'format' | 'tree' | 'table' | 'shape' | 'graph' | 'convert' | 'compare' | 'schema';
 
 /** The views' order (tabs, Alt+digits). */
@@ -30,6 +32,8 @@ export interface HugeUI {
   mode: LineMode;
   /** Soft wrap in the editors and code views (the setting: HugeHost.wrap). */
   wrap: boolean;
+  /** The Format view's output: the document pretty (its lines), or minified, or minified as one JSON string (made as Convert's output is). */
+  style: OutputStyle;
   index: IndexState;
   /** Indexing: bytes per second, and the seconds left (null: not known yet). */
   rate: number;

@@ -23,7 +23,8 @@ import type { Portal } from './kit';
 import { fileKind, type Events, type InputSource } from '../analytics/events';
 import { StreamFind } from './find';
 import { HugeLinesView } from './lines-view';
-import { HUGE_VIEWS, HugeStore, type Ask, type EditUI, type HugeUI, type HugeView } from './state';
+import { HUGE_VIEWS, HugeStore, type Ask, type EditUI, type HugeUI, type HugeView, type OutputStyle } from './state';
+import type { LineHighlighter } from '../engine/codeview';
 import { HugeEditing, adjustPath, boxText, dedent, editError, kindOf, valueJson, type Effect, type EditOp, type ValueKind } from './edits';
 import { pickExisting, pickFile, pickSave, pickers, watchDrops, writable } from './handles';
 import { planSave, readable, sameFile, type SaveChoice } from './save-plan';
@@ -61,6 +62,10 @@ export interface HugeHost {
   readonly code: CodeView;
   /** Convert's target chosen here, kept as the normal tool's setting. */
   setConvertTarget(target: string): void;
+  /** The Format view's output style chosen here, kept as the normal tool's settings (minify, escape). */
+  setOutputStyle(style: OutputStyle): void;
+  /** The normal Format view's JSON highlighter (rows that may start inside a string), for the minified outputs. */
+  readonly jsonRow: LineHighlighter;
   /** The Schema view's document (this one's, while it shows: feedSchema), its watch, and its column and panel shown. */
   hugeDoc: { id: number; text: string; jump(at: number, focus: boolean): void } | null;
   readonly docWatch: ((doc: { text: string | null; id: number } | null) => void) | null;
@@ -248,6 +253,7 @@ export class HugeSession {
       view,
       mode: 'pretty',
       wrap: host.wrap,
+      style: store.get().settings.escape ? 'string' : store.get().settings.minify ? 'minify' : 'pretty',
       index,
       rate: 0,
       eta: null,
@@ -1383,7 +1389,7 @@ export class HugeSession {
     // Convert's output was of the document before: converted again (when it shows).
     this.ui.set({ docVer: this.ui.get().docVer + 1 });
     if (this.ui.get().view === 'schema') void this.feedSchema(true);
-    if (this.ui.get().view === 'convert') void this.runConvert();
+    if (this.outShown()) void this.runConvert();
   }
 
   /** The value an edit acts on: the selected one (or the root). */
@@ -1560,6 +1566,28 @@ export class HugeSession {
   // ── Convert to a language or a format ─────────────────────────────────
 
   /** Convert's target: one of the normal path's (kept as its setting is), or 'file' (streamed whole-file commands). */
+  /** Convert's output, or the Format view's minified ones, shows (made again after an edit). */
+  private outShown() {
+    const u = this.ui.get();
+    return u.view === 'convert' || (u.view === 'format' && u.style !== 'pretty');
+  }
+
+  /** What the output view shows: Convert's target, or the Format view's style (':minify', ':string'). */
+  private outTarget() {
+    const u = this.ui.get();
+    return u.view === 'format' && u.style !== 'pretty' ? `:${u.style}` : u.conv.target;
+  }
+
+  /** The Format view's output: pretty (the document's lines), minified, or as one JSON string (Pretty, Minify, String). */
+  setOutputStyle(style: OutputStyle) {
+    if (this.dead) return;
+    if (this.ui.get().view !== 'format') this.setView('format');
+    if (style === this.ui.get().style) return;
+    this.ui.set({ style, conv: { ...this.ui.get().conv, error: null, note: null } });
+    this.host.setOutputStyle(style);
+    void this.runConvert();
+  }
+
   setConvertTarget(target: string) {
     const c = this.ui.get().conv;
     if (target === c.target) return;
@@ -1588,12 +1616,14 @@ export class HugeSession {
   private async runConvert() {
     const c = this.ui.get().conv;
     const code = this.code;
-    if (this.dead || !code || c.target === 'file') return;
+    const target = this.outTarget();
+    if (this.dead || !code || target === 'file') return;
     const st = this.src.state();
     const size = st.docSize ?? this.src.size;
     const set = store.get().settings;
     const opts = { rootName: set.rootName, tsStyle: set.tsStyle, csharpLib: set.csharpLib, flat: set.flat };
-    const key = `${c.target}:${this.ui.get().docVer}:${JSON.stringify(opts)}:${st.done}`;
+    const styled = target === ':minify' || target === ':string';
+    const key = `${target}:${this.ui.get().docVer}:${JSON.stringify(opts)}:${set.sortKeys}:${st.done}`;
     if (key === this.convKey) return;
     this.convKey = key;
     const seq = ++this.convSeq;
@@ -1601,9 +1631,10 @@ export class HugeSession {
       if (seq !== this.convSeq || this.dead) return;
       if (patch.error !== undefined || text) void import('../convert').then((mod) => {
         if (seq !== this.convSeq || this.dead || this.code !== code) return;
-        if (c.target === 'csv' || c.target === 'xlsx') code.setText(text, (line, _s, _e, state) => mod.csvLine(line, state), false, { start: mod.CSV_START, scan: mod.csvScan });
+        if (styled) code.setText(text, this.host.jsonRow, true);
+        else if (target === 'csv' || target === 'xlsx') code.setText(text, (line, _s, _e, state) => mod.csvLine(line, state), false, { start: mod.CSV_START, scan: mod.csvScan });
         else {
-          const rows = mod.codeRows(targetInfo(c.target).lang);
+          const rows = mod.codeRows(targetInfo(target).lang);
           code.setText(text, rows.hl, false, rows.scanner);
         }
       });
@@ -1612,13 +1643,18 @@ export class HugeSession {
     };
     if (size > CONVERT_MAX) return show({ too: true });
     if (!st.done) return this.ui.set({ conv: { ...c, loading: true } });
-    if (st.status?.kind === 'error') return show({ error: 'Paste or open valid JSON on the left to convert it.' });
+    const invalid = styled ? "Can't format it yet. Fix the error first." : 'Paste or open valid JSON on the left to convert it.';
+    if (st.status?.kind === 'error') return show({ error: invalid });
     this.ui.set({ conv: { ...c, loading: true } });
     try {
       const { text, bad } = await this.src.textAt(0, size, size + 8);
       if (seq !== this.convSeq) return;
-      if (bad?.length) return show({ error: 'Paste or open valid JSON on the left to convert it.' });
-      const r = await convertOff({ text, target: c.target, opts, lines: st.jsonl || st.multi });
+      if (bad?.length) return show({ error: invalid });
+      if (styled) {
+        const f = await reformatOff({ text, indent: '', sortKeys: set.sortKeys, escape: target === ':string', lines: st.jsonl || st.multi });
+        return f.out === null ? show({ error: invalid }) : show({}, f.out);
+      }
+      const r = await convertOff({ text, target, opts, lines: st.jsonl || st.multi });
       show({ error: r.error, note: r.note || null }, r.out);
     } catch (e) {
       this.failed(e);
@@ -1697,7 +1733,7 @@ export class HugeSession {
   copyConverted() {
     const out = this.convOut;
     if (!out) return this.host.toast('Nothing to copy yet', 'info');
-    track('feature_used', { feature: 'copy_convert' });
+    track('feature_used', { feature: this.outTarget().startsWith(':') ? 'copy_output' : 'copy_convert' });
     void navigator.clipboard.writeText(out).then(
       () => this.host.toast('Copied to clipboard', 'ok'),
       () => this.host.toast("Couldn't copy: your browser refused the clipboard", 'err'),
@@ -1706,9 +1742,15 @@ export class HugeSession {
 
   /** Convert's output downloaded, named as the file with the target's extension (Excel: the .xlsx itself). */
   async downloadConverted() {
-    const c = this.ui.get().conv;
-    const info = targetInfo(c.target);
+    const target = this.outTarget();
     const base = this.meta.name.replace(/\.(json|jsonl|ndjson|geojson|txt|gz)$/gi, '') || 'data';
+    // (The Format view's minified outputs: JSON, as the normal path's Download names them.)
+    if (target.startsWith(':')) {
+      if (!this.convOut) return this.host.toast('Nothing to download yet', 'info');
+      track('feature_used', { feature: 'download_output' });
+      return this.host.saveBlob(new Blob([this.convOut], { type: 'application/json' }), `${base}${target === ':minify' ? '.min' : ''}.json`);
+    }
+    const info = targetInfo(target);
     track('feature_used', { feature: info.id === 'xlsx' ? 'export_xlsx' : 'download_convert' });
     if (info.id === 'xlsx') {
       const size = this.src.state().docSize ?? this.src.size;
@@ -2180,7 +2222,8 @@ export class HugeSession {
     // The editor's commands, as on the normal path: Format input (Shift+Alt+F, and Use formatted output: Ctrl+Enter,
     // the output being the document pretty), Minify input (Ctrl+Shift+Enter). Wrap (Alt+Z) is the engine's: HugeHook.wrap.
     if ((e.altKey && e.shiftKey && !mod && e.code === 'KeyF') || (mod && !e.altKey && e.key === 'Enter')) {
-      void this.reformat(mod && e.shiftKey ? 'minify' : 'format');
+      // (Ctrl+Enter with the Minify output: the input minified, as Use output does there.)
+      void this.reformat((mod && e.shiftKey) || (mod && this.ui.get().style === 'minify') ? 'minify' : 'format');
       return true;
     }
     return false;

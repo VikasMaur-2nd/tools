@@ -590,6 +590,16 @@ export class Engine {
     return INDENTS[this.settings.indent];
   }
 
+  /** Large-file mode's Format view output style chosen there, kept as this one's settings (lib/huge/session.ts). */
+  setOutputStyle(style: 'pretty' | 'minify' | 'string') {
+    const was = this.settings.escape ? 'string' : this.settings.minify ? 'minify' : 'pretty';
+    if (style !== was) track('format_option_changed', { option: 'style', value: style });
+    this.setSettings({ minify: style !== 'pretty', escape: style === 'string' });
+  }
+
+  /** The Format view's JSON highlighter, for large-file mode's minified outputs. */
+  readonly jsonRow = jsonRow;
+
   /** Soft wrap (the setting), for huge mode's editors and code views. */
   get wrap() {
     return this.settings.wrap;

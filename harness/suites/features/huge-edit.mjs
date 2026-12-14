@@ -1265,6 +1265,29 @@ test('huge edit: Repair JSON fixes what the normal path fixes; Sort input keys o
 
 // Convert to a language or a format, as on the normal path (its converters): the output in the view, copied and
 // downloaded; converted again after an edit; the whole-file commands are the picker's last choice.
+// The Format view's output style, as the normal path's: Minify and String made from the document (copied, downloaded),
+// kept as the setting; Pretty shows its lines again.
+test('huge edit: the Format view shows Minify and String output, copied and downloaded; Pretty again', async (t) => {
+  const { page } = t;
+  await t.open('/');
+  await openHuge(t, path);
+  const out = () => page.evaluate(() => document.querySelector('#hg-format-out .cv-rows')?.textContent ?? '');
+  const style = (name) => page.locator('.hg .vmain [role=radiogroup] [role=radio]', { hasText: name }).click();
+  await style('Minify');
+  t.check(await until(page, () => /^\d*\{"meta":\{"version":1\},"users":\[\{"id":0,/.test(document.querySelector('#hg-format-out .cv-rows')?.textContent ?? ''), null, { timeout: 15_000 }), 'minified', (await out()).slice(0, 40));
+  t.check(await page.evaluate(() => JSON.parse(localStorage.getItem('jf:settings') ?? '{}').minify === true), 'kept as the setting');
+  await page.evaluate(() => (window.__clip = null));
+  await page.locator('.hg .vicons .btn.icon[aria-label="Copy"]').click();
+  t.check(await until(page, () => (window.__clip ?? '').startsWith('{"meta":{"version":1},"users":[') && !(window.__clip ?? '').includes('\n'), null), 'copied whole', await page.evaluate(() => String(window.__clip).slice(0, 40)));
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }), page.locator('.hg .vicons .btn.icon[aria-label="Download"]').click()]);
+  t.check(dl.suggestedFilename() === 'users.min.json', 'downloaded as users.min.json', dl.suggestedFilename());
+  await style('String');
+  t.check(await until(page, () => /^\d*"\{\\"meta\\":\{\\"version\\":1\}/.test(document.querySelector('#hg-format-out .cv-rows')?.textContent ?? ''), null, { timeout: 15_000 }), 'one JSON string', (await out()).slice(0, 40));
+  await style('Pretty');
+  t.check(await until(page, () => !!window.__vis('#hg-format .cv-l[data-l]') && !document.querySelector('#hg-format-out'), null), 'its lines again');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
 test('huge edit: Convert shows TypeScript and YAML as the normal path makes them, copied, downloaded; again after an edit', async (t) => {
   const { page } = t;
   await t.open('/');

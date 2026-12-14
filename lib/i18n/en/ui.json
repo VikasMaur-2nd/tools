@@ -1283,6 +1283,8 @@
   "app.hugeConvFile._context": "Large-file mode, Convert view: the last choice of the 'Convert to' picker (after the languages and data formats): whole-file commands (Pretty, Minify, CSV, Split…) written straight to a file.",
   "app.hugeConvMax": "Converting here works on files up to {max}: Write to a file converts any size",
   "app.hugeConvMax._context": "Large-file mode, Convert view, a file too big for a language or format shown in the view. {max} is a size such as 64 MB. \"Write to a file\" is the picker's choice (app.hugeConvFile).",
+  "app.hugeStyleMax": "Minify and String show here for files up to {max}: Convert’s “Write to a file” minifies any size",
+  "app.hugeStyleMax._context": "Large-file mode, Format view with the Minify or String output style, a file too big to show that output. {max} is a size such as 64 MB. Minify and String are the output style buttons (app.minify, app.string); \"Write to a file\" is Convert's picker choice (app.hugeConvFile).",
   "app.hugeSchemaMax": "Validating works with documents up to {max}",
   "app.hugeSchemaMax._context": "Large-file mode, Schema view: the file is bigger than JSON Schema validation reads. {max} is a size such as 64 MB.",
   "app.hugeIndexing": "Indexing",

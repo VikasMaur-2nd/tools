@@ -178,7 +178,8 @@ function ViewBar({ s }: { s: HugeSession }) {
   const findOpen = useHuge(s.ui, (u) => u.find.open);
   const t = useT();
   const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl+';
-  const browse = view === 'format' || view === 'tree' || view === 'table';
+  const styled = useHuge(s.ui, (u) => u.view === 'format' && u.style !== 'pretty');
+  const browse = (view === 'format' && !styled) || view === 'tree' || view === 'table';
   const find = <IconBtn icon="search" label={`${t('Find')}${t(' · ')}${mod}F`} on={findOpen} onClick={() => (findOpen ? s.closeFind() : s.openFind())} />;
   return (
     <div className="toolbar vbar" role="toolbar" aria-label={t('Viewer')}>
@@ -189,8 +190,9 @@ function ViewBar({ s }: { s: HugeSession }) {
         {view === 'table' && <TableWhere s={s} />}
         {view === 'graph' && <GraphWhere s={s} />}
         {view === 'convert' && <ConvertPick s={s} />}
+        {view === 'format' && <OutputStyle s={s} />}
       </div>
-      {view === 'convert' && <ConvertIcons s={s} />}
+      {(view === 'convert' || styled) && <ConvertIcons s={s} />}
       {view === 'graph' && <GraphIcons s={s} find={find} />}
       {browse && (
         <div className="vicons">
@@ -499,8 +501,26 @@ function ConvertPick({ s }: { s: HugeSession }) {
   );
 }
 
+/** The Format view's output style, as the normal path's: Pretty (the document's lines), Minify, String. */
+function OutputStyle({ s }: { s: HugeSession }) {
+  const style = useHuge(s.ui, (u) => u.style);
+  const t = useT();
+  const opt = (id: 'pretty' | 'minify' | 'string', label: string, tip: string) => (
+    <button type="button" role="radio" aria-checked={style === id} onClick={() => s.setOutputStyle(id)} data-tip={t(tip)}>
+      {t(label)}
+    </button>
+  );
+  return (
+    <div className="seg seg-sm" role="radiogroup" aria-label={t('Output style')}>
+      {opt('pretty', 'Pretty', 'Indented and readable')}
+      {opt('minify', 'Minify', 'One line, no whitespace')}
+      {opt('string', 'String', 'Minified, then escaped as one JSON string')}
+    </div>
+  );
+}
+
 function ConvertIcons({ s }: { s: HugeSession }) {
-  const target = useHuge(s.ui, (u) => u.conv.target);
+  const target = useHuge(s.ui, (u) => (u.view === 'format' ? u.style : u.conv.target));
   if (target === 'file') return null;
   return (
     <div className="vicons">
@@ -516,18 +536,20 @@ function ConvertView({ s }: { s: HugeSession }) {
   return target === 'file' ? <CommandsView s={s} /> : <ConvertOut s={s} />;
 }
 
-function ConvertOut({ s }: { s: HugeSession }) {
+/** Convert's output, or (`format`) the Format view's minified one (Minify, String): made the same way, shown in a code view. */
+function ConvertOut({ s, format = false }: { s: HugeSession; format?: boolean }) {
   const error = useHuge(s.ui, (u) => u.conv.error);
   const note = useHuge(s.ui, (u) => u.conv.note);
   const too = useHuge(s.ui, (u) => u.conv.too);
   const t = useT();
   const ref = useMount((el) => s.mountConvert(el), []);
-  const say = too ? t('Converting here works on files up to {max}: Write to a file converts any size', { max: t.bytes(CONVERT_MAX) }) : error ? t.msg(error) : null;
+  const max = { max: t.bytes(CONVERT_MAX) };
+  const say = too ? (format ? t('Minify and String show here for files up to {max}: Convert’s “Write to a file” minifies any size', max) : t('Converting here works on files up to {max}: Write to a file converts any size', max)) : error ? t.msg(error) : null;
   return (
     <>
       {say && <div className="cv-note">{say}</div>}
       {!say && note && <div className="cv-note">{t.msg(note)}</div>}
-      <div id="hg-convert" className="cv" ref={ref} hidden={!!say} tabIndex={0} aria-label={t('Converted output')}>
+      <div id={format ? 'hg-format-out' : 'hg-convert'} className={`cv ${PRIVATE}`} ref={ref} hidden={!!say} tabIndex={0} aria-label={t(format ? 'Formatted output' : 'Converted output')}>
         <div className="cv-sizer">
           <div className="cv-rows" />
         </div>
@@ -769,6 +791,7 @@ function CaretMarker({ s }: { s: HugeSession }) {
 
 function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | null) => void }) {
   const view = useHuge(s.ui, (u) => u.view);
+  const styled = useHuge(s.ui, (u) => u.style !== 'pretty');
   const t = useT();
   // Views are made the first time they are shown, then kept (their place, what is open).
   const [seen, setSeen] = useState<Set<HugeView>>(() => new Set([view]));
@@ -791,7 +814,8 @@ function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | 
         <ErrorBanner s={s} />
         <FindBar s={s} />
         <AskBar s={s} />
-        {seen.has('format') && <FormatView s={s} hidden={view !== 'format'} />}
+        {seen.has('format') && <FormatView s={s} hidden={view !== 'format' || styled} />}
+        {view === 'format' && styled && <ConvertOut s={s} format />}
         {seen.has('tree') && <TreeView s={s} hidden={view !== 'tree'} />}
         {seen.has('table') && <TableView s={s} hidden={view !== 'table'} />}
         {seen.has('shape') && <ShapeView s={s} hidden={view !== 'shape'} />}
