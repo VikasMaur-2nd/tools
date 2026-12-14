@@ -67,3 +67,31 @@ test('big text the browser puts in the textarea before the big-document editor c
   assert.equal(inner.surface, null);
   assert.equal(inner.wrapper.exact, false, 'not matched to the textarea');
 });
+
+test('a paste too big for the editor goes to its listener (huge-file mode), read once, and the editor keeps its document', () => {
+  for (const big of [false, true]) {
+    const { el } = editorElement();
+    const got: number[] = [];
+    let reads = 0;
+    const ed = new Editor(el as unknown as HTMLElement, { ...events, bigPaste: (t: string) => (got.push(t.length), t.length > 100) });
+    ed.init('{"a": 1}');
+    frames();
+    const text = big ? '[' + '1, '.repeat(100) + '1]' : '[1, 2]';
+    let prevented = false;
+    (ed as unknown as { onPaste(e: unknown): void }).onPaste({
+      clipboardData: { getData: () => (reads++, text) },
+      preventDefault: () => (prevented = true),
+    });
+    assert.equal(reads, 1, 'the clipboard is read once');
+    assert.deepEqual(got, [text.length]);
+    if (big) {
+      assert.equal(prevented, true, 'the browser doesn\'t paste it either');
+      assert.equal(ed.text, '{"a": 1}', 'the editor keeps its document');
+    }
+    // The Paste menu item and the Paste button go the same way.
+    got.length = 0;
+    ed.paste(text);
+    assert.deepEqual(got, [text.length]);
+    if (big) assert.equal(ed.text, '{"a": 1}');
+  }
+});

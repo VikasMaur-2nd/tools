@@ -10,6 +10,8 @@
 //   open-pss                      what it holds once settled
 //   tree-ms / table-ms / graph-ms time to show each view after the switch; *-pss after it, *-peak during it
 //   find-hit-* / find-miss-*      Find in the tree: "e" (many matches), then a query matching nothing
+// It measures the editor: tk:hugeMin keeps documents up to 300 MiB there, as huge mode's "Open in editor" does (by
+// default, documents from 64 MB open in huge mode: features/huge-big measures that).
 // Run it alone, under the shared heavy-document lock, e.g.:
 //   flock ~/.cache/mem-work/heavy.lock pnpm perf breaker/memory -e chromium --rounds 1
 //   flock ~/.cache/mem-work/heavy.lock pnpm perf "breaker/memory › records 100mb" --base origin/main --rounds 3
@@ -85,6 +87,7 @@ for (const size of SIZES) {
       const name = `big-${shape}-${size}mb`;
       const file = bigFixture(name); // generated (streamed) before anything is timed
       await heavyLock(t);
+      await t.context.addInitScript(() => localStorage.setItem('tk:hugeMin', String(300 * 1024 * 1024)));
       await t.open('/');
       await watchFrames(page);
       let crashed = false;

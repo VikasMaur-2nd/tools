@@ -3,7 +3,7 @@
  * worker at once (its modules and Wasm load while the rest of huge mode's code does), then hands over to
  * ./open-rest.ts (the binary check, the source, the session and its viewer).
  */
-import { MAX_DOCUMENT } from '../engine/rules';
+import { MAX_DOCUMENT, editorLimit } from '../engine/rules';
 import type { InputSource } from '../analytics/events';
 import { reportError } from '../analytics';
 import { rt } from '../i18n/ui';
@@ -94,13 +94,3 @@ export async function openHuge(host: HugeHost, file: File, source: InputSource, 
   }
 }
 
-/** The largest file the editor opens (Engine.loadFile's threshold: 300 MiB, less on a device with little memory, or tk:hugeMin). */
-function editorLimit(): number {
-  let forced: string | null = null;
-  try {
-    forced = localStorage.getItem('tk:hugeMin');
-  } catch {
-    /* storage refused */
-  }
-  return Math.min(MAX_DOCUMENT, forced ? +forced : ((navigator as { deviceMemory?: number }).deviceMemory || 8) * 2 ** 26);
-}

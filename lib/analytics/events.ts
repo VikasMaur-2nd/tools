@@ -35,7 +35,7 @@ const AGENT_TOOLS = [
 ] as const;
 export type AgentToolName = (typeof AGENT_TOOLS)[number];
 
-/** Huge-file mode (lib/huge): the file's size range (from 300 MB; smaller only when forced for testing), and how its indexing ended. */
+/** Huge-file mode (lib/huge): the file’s size range (from 64 MB on a desktop, see editorLimit; less on a device with little memory, or when forced for testing), and how its indexing ended. */
 const HUGE_SIZE_LIST = ['0-300MB', '300MB-1GB', '1-10GB', '10-100GB', '100GB+'] as const;
 const HUGE_OUTCOMES = ['done', 'error', 'cancelled', 'replaced'] as const;
 /** Huge mode's streamed commands (lib/huge/tasks.ts), what they read, how they ended and where they wrote. */
@@ -68,6 +68,7 @@ const FEATURES = [
   'wrap', 'auto_format', 'theme', 'shortcuts', 'palette', 'load_url_dialog', 'context_menu',
   'shape_go', 'shape_next', 'shape_count',
   'schema_validate', 'schema_generate', 'schema_formats',
+  'huge_open_in_editor',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

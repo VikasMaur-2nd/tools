@@ -77,7 +77,7 @@ function session({ idle, worker = false, hang }: { idle?: (fn: () => void) => vo
   const navigator: Dynamic = { onLine: true };
   const exports: Dynamic = {};
   runInNewContext(js, {
-    exports, performance, URL, console, AbortController, Intl, Blob, queueMicrotask,
+    exports, performance, URL, console, AbortController, Intl, Blob, File, queueMicrotask,
     process: { env: { NODE_ENV: 'production' } },
     setTimeout: defer, clearTimeout: cancel, requestAnimationFrame: defer, requestIdleCallback: defer, cancelIdleCallback: cancel, window, addEventListener: on, removeEventListener: off,
     document, location,
@@ -371,11 +371,39 @@ test('a URL asked for stops the download of the one before, which says nothing',
   const first = engine.fetchUrl('https://a.example/a.json');
   const second = engine.fetchUrl('https://b.example/b.json');
   assert.equal(fetches[0].signal?.aborted, true);
-  fetches[1].reply.settle({ ok: true, text: () => Promise.resolve('{"b":1}'), get body() { return streamOf(Promise.resolve('{"b":1}')); } });
-  fetches[0].reply.settle({ ok: true, text: () => Promise.resolve('{"a":1}'), get body() { return streamOf(Promise.resolve('{"a":1}')); } });
+  fetches[1].reply.settle({ ok: true, text: () => Promise.resolve('{"b":1}'), blob: () => Promise.resolve(new Blob(['{"b":1}'])), get body() { return streamOf(Promise.resolve('{"b":1}')); } });
+  fetches[0].reply.settle({ ok: true, text: () => Promise.resolve('{"a":1}'), blob: () => Promise.resolve(new Blob(['{"a":1}'])), get body() { return streamOf(Promise.resolve('{"a":1}')); } });
   await Promise.all([first, second]);
   assert.deepEqual(loads, ['1:b.json']);
   assert.deepEqual(toasts, ['Fetching…', 'Fetching…', 'Loaded b.example']);
+});
+
+test('a URL whose document is too big for the editor opens in large-file mode, as a file that size does', async () => {
+  const { engine, loads, toasts, fetches } = loading();
+  const opened: string[] = [];
+  engine.loadFile = (f: File, source: string) => { opened.push(`${f.name} ${f.size} ${source}`); return Promise.resolve(); };
+  // (The editor's limit, from tk:hugeMin: rules.ts runs outside the engine's sandbox, so it reads Node's storage.)
+  const limit = { value: '10' };
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => (k === 'tk:hugeMin' ? limit.value : null) } });
+  try {
+    const reply = { ok: true, url: 'https://a.example/data/big', blob: () => Promise.resolve(new Blob(['{"big":"0123456789"}'])) };
+    const got = engine.fetchUrl('https://a.example/data/big');
+    fetches[0].reply.settle(reply);
+    await got;
+    assert.deepEqual(opened, ['big.json 20 url']);
+    assert.deepEqual(loads, []);
+    assert.deepEqual(toasts, ['Fetching…', 'Loaded a.example']);
+    // (Up to the limit, it opens in the editor.)
+    limit.value = '20';
+    const small = engine.fetchUrl('https://a.example/data/big');
+    fetches[1].reply.settle(reply);
+    await small;
+    assert.deepEqual(loads, ['1:big.json']);
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });
 
 test('a document or schema by URL is fetched past the service worker\'s cache (no-store), its failure probe too (review 2, finding 2)', async () => {
@@ -397,7 +425,7 @@ test("a file opened while a link's document downloads wins, and the link stays q
   await settled();
   await engine.loadFile(file('b.json', Promise.resolve('{"b":1}')));
   assert.equal(fetches[0].signal?.aborted, true);
-  fetches[0].reply.settle({ ok: true, text: () => Promise.resolve('{"a":1}'), get body() { return streamOf(Promise.resolve('{"a":1}')); } });
+  fetches[0].reply.settle({ ok: true, text: () => Promise.resolve('{"a":1}'), blob: () => Promise.resolve(new Blob(['{"a":1}'])), get body() { return streamOf(Promise.resolve('{"a":1}')); } });
   await opening;
   await settled();
   assert.deepEqual(loads, ['1:b.json']);
@@ -520,7 +548,7 @@ test('typing or pasting in an editor drops the document still on its way to it, 
   // What the tool writes into the editor itself leaves a document on its way alone.
   const c = engine.fetchUrl('https://c.example/c.json');
   engine.onChange('set');
-  fetches[1].reply.settle({ ok: true, text: () => Promise.resolve('{"c":1}'), get body() { return streamOf(Promise.resolve('{"c":1}')); } });
+  fetches[1].reply.settle({ ok: true, text: () => Promise.resolve('{"c":1}'), blob: () => Promise.resolve(new Blob(['{"c":1}'])), get body() { return streamOf(Promise.resolve('{"c":1}')); } });
   await c;
   assert.deepEqual(loads, ['1:c.json']);
 });

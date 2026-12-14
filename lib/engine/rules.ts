@@ -12,6 +12,32 @@ export const SOURCE_FORMATS: readonly SourceFormat[] = ['json', 'yaml', 'csv', '
  */
 export const MAX_DOCUMENT = 300 * 1024 * 1024;
 
+/**
+ * The editor's share of a device's memory: it takes documents of up to this many bytes per GB (navigator.deviceMemory,
+ * 8 where a browser doesn't say, at most 8), so 64 MiB on a desktop. The editor holds a document whole, with its text, tree and
+ * per-line tables in the page and a worker: about 8 bytes of memory for each byte (810 MB for 100 MB of pretty JSON
+ * in Chromium). Huge-file mode reads a window of it at a time (60 MB for the same file, and its first lines shown
+ * three times sooner), so a bigger one opens there.
+ */
+const EDITOR_PER_GB = 8 * 1024 * 1024;
+
+/**
+ * The biggest document the editor takes, in bytes of a file or characters of a paste (see EDITOR_PER_GB): bigger
+ * ones open in huge-file mode. localStorage['tk:hugeMin'] (bytes) sets it instead, for checks of huge-file mode on
+ * small files and of the editor on big ones.
+ */
+export function editorLimit(): number {
+  let forced: string | null = null;
+  try {
+    forced = localStorage.getItem('tk:hugeMin');
+  } catch {
+    /* storage refused, or none (a worker, Node) */
+  }
+  // (Up to 8 GB counted: Chromium reports up to 16 or 32 now, and the editor is no faster there.)
+  const memory = Math.min(8, (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory || 8);
+  return Math.min(MAX_DOCUMENT, forced ? +forced : memory * EDITOR_PER_GB);
+}
+
 /** A fragment that asks for something (lib/link.ts reads it): a handoff, or documents (`a=` or `b=`). */
 export function linkIn(hash: string): boolean {
   const h = hash.startsWith('#') ? hash.slice(1) : hash;

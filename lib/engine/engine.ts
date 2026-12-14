@@ -21,7 +21,7 @@ import type { Place } from '../convert/import';
 import { rt } from '../i18n/ui';
 import { idle, soon } from './idle';
 import { Doc, lf } from './doc';
-import { MAX_DOCUMENT, formatOf, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
+import { MAX_DOCUMENT, editorLimit, formatOf, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
 import { PRIVATE, reportError, track } from '../analytics';
 import { noteLoad, watchPastes } from '../analytics/load';
 import { getDiffMenu, getEngine } from './instance';
@@ -424,6 +424,8 @@ export class Engine {
       undoing: this.undoing,
       reformat: this.reformatted,
       pasteFormats: this.pastedFormats,
+      bigPaste: this.bigPaste,
+      pasteUnread: () => void this.pasteUnread(),
       // A big document pasted over everything opens like a file: output first, then the editor.
       fullPaste: (text) => {
         if (this.settings.autoFormat || text.length < OUTPUT_FIRST || this.settings.view !== 'format' || this.pasteFormat(text) !== 'json') return false;
@@ -2434,17 +2436,18 @@ export class Engine {
     else void this.loadFile(f, 'file');
   };
 
-  /** `asText`: opened as it reads, binary or not, no format converted (see asks.ts). */
-  async loadFile(f: File, source: InputSource = 'file', asText = false) {
+  /**
+   * `asText`: opened as it reads, binary or not, no format converted (see asks.ts). `editor`: in the editor whatever
+   * its size (up to MAX_DOCUMENT: huge mode's "Open in the editor").
+   */
+  async loadFile(f: File, source: InputSource = 'file', asText = false, editor = false) {
     const signal = this.request(1);
     performance.clearMarks('tk:formatted');
     performance.mark('tk:input');
     this.markOutput = true;
-    // Too big for the editor: huge-file mode reads it a window at a time (lib/huge, loaded only now).
-    // From 300 MiB (less where the device has little memory; tk:hugeMin, in bytes, forces it for smaller files).
-    const huge = read('tk:hugeMin');
+    // Too big for the editor (see editorLimit): huge-file mode reads it a window at a time (lib/huge, loaded only now).
     // (A .gz file is decompressed there too: to the editor when it is small.)
-    if (f.size > Math.min(MAX_DOCUMENT, huge ? +huge : ((navigator as { deviceMemory?: number }).deviceMemory || 8) * 2 ** 26) || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (this.huge = h ?? this.huge), () => this.toast(`Couldn't read ${f.name}`, 'err'));
+    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit() || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (this.huge = h ?? this.huge), () => this.toast(`Couldn't read ${f.name}`, 'err'));
     // A big file shows it is being opened while it is read too.
     const before = store.get().status;
     let reading: Status | null = null;
@@ -2494,15 +2497,61 @@ export class Engine {
     }
   }
 
+  /**
+   * A paste too big for the editor (see editorLimit) opens in huge-file mode, as a file that size does: the
+   * editor would hold it whole, several GB for a few hundred MB, and the tab would run out of memory. The text
+   * goes into a file at once (the browser may keep it on disk), so the page doesn't hold it; the editor keeps
+   * the document it had, back when huge mode's file is closed. True if it went there.
+   */
+  private bigPaste = (text: string, source: InputSource = 'paste') => {
+    if (text.length <= editorLimit()) return false;
+    // (Its huge_opened event says it was pasted.)
+    void this.loadFile(new File([text], 'pasted.json', { type: 'application/json' }), source);
+    return true;
+  };
+
+  /**
+   * The clipboard's text as a file (Clipboard API read(): no string made of it, whatever its size), null if the
+   * browser won't give it so, or a Blob of 0 bytes when it holds no text.
+   */
+  private async clipboardFile(): Promise<File | null> {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        if (item.types.includes('text/plain')) return new File([await item.getType('text/plain')], 'pasted.json', { type: 'application/json' });
+      }
+      return new File([], 'pasted.json');
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Text pasted that the browser couldn't make a string of (over ~512M characters: see Editor.pasteUnread): read
+   * from the clipboard as a file instead, and opened as a big paste is (in huge-file mode).
+   */
+  private async pasteUnread(signal = this.request(1), source: InputSource = 'paste') {
+    this.toast('Reading a big paste…', 'info');
+    const f = await this.clipboardFile();
+    if (signal.aborted) return;
+    if (!f) return this.toast('That paste is too big for this browser to read. Save it as a file, then open it here.', 'err', undefined, 9000);
+    if (!f.size) return this.toast('Your clipboard is empty', 'info');
+    void this.loadFile(f, source);
+  }
+
   async paste() {
     const signal = this.request(1);
     try {
       const text = await navigator.clipboard.readText();
       if (signal.aborted) return;
+      // (Too long for a string, readText gives '': read as a file, see pasteUnread.)
+      const f = text ? null : await this.clipboardFile();
+      if (signal.aborted) return;
+      if (f?.size) return void this.loadFile(f, 'paste_button');
       if (!text) {
         this.toast('Your clipboard is empty', 'info');
         return;
       }
+      if (this.bigPaste(text, 'paste_button')) return;
       noteLoad('paste_button');
       this.load(text, null, undefined, undefined, undefined, this.pasteFormat(text));
       if (this.settings.autoFormat) this.autoFormat();
@@ -2981,7 +3030,7 @@ export class Engine {
    * Fetches a document from a URL; null, after saying why, when that fails (quietly, once `signal` aborts it). `url`:
    * where it came from, after redirects.
    */
-  private async fetchText(raw: string, signal: AbortSignal): Promise<{ text: string; name: string; host: string; url: string } | null> {
+  private async fetchText(raw: string, signal: AbortSignal, big?: (file: File, host: string) => void): Promise<{ text: string; name: string; host: string; url: string } | null> {
     let url: URL;
     try {
       url = new URL(raw.trim());
@@ -3000,9 +3049,23 @@ export class Engine {
         this.toast(`Request failed: ${res.status} ${res.statusText}`, 'err');
         return null;
       }
-      const text = await (await import('../json/read')).readText(res);
-      const name = url.pathname.split('/').pop() || url.hostname;
-      return { text, name: /\.json$/i.test(name) || formatOfName(name) !== 'json' ? name : name + '.json', host: url.hostname, url: res.url || url.href };
+      const base = url.pathname.split('/').pop() || url.hostname;
+      const name = /\.json$/i.test(base) || formatOfName(base) !== 'json' ? base : base + '.json';
+      const from = res.url || url.href;
+      // A response too big for the editor (see editorLimit), when the caller can take it so: kept as the browser's
+      // file (on disk when big), not as text, and opened in huge-file mode. (Its length isn't known before: a
+      // compressed reply's header says the compressed size, and some don't say.)
+      let body: Blob | null = null;
+      if (big) {
+        body = await res.blob();
+        if (signal.aborted) return null;
+        if (body.size > editorLimit()) {
+          big(new File([body], name, { type: body.type }), url.hostname);
+          return null;
+        }
+      }
+      const text = await (await import('../json/read')).readText(body ?? res);
+      return { text, name, host: url.hostname, url: from };
     } catch {
       if (signal.aborted) return null;
       const why = res ? 'The connection dropped before the whole file arrived. Try again.' : await this.fetchFailure(url, signal);
@@ -3037,7 +3100,10 @@ export class Engine {
 
   async fetchUrl(raw: string) {
     const signal = this.request(1);
-    const got = await this.fetchText(raw, signal);
+    const got = await this.fetchText(raw, signal, (file, host) => {
+      void this.loadFile(file, 'url');
+      this.toast(`Loaded ${host}`, 'ok');
+    });
     if (!got || signal.aborted) return;
     // Auto-format reads the editor right after: only then is the load done in place.
     noteLoad('url');
@@ -4541,6 +4607,10 @@ export class Engine {
       return this.toast(`Press ${this.mod}V to paste`, 'info');
     }
     if (this.dead) return;
+    // (Too long for a string, readText gives '': the input editor's paste is read as a file, see pasteUnread.)
+    const f = text || area === 'compare' ? null : await this.clipboardFile();
+    if (this.dead) return;
+    if (f?.size) return void this.loadFile(f, 'paste');
     if (!text) return this.toast('Your clipboard is empty', 'info');
     noteLoad('paste', area === 'compare' ? 2 : 1);
     ed.paste(text);

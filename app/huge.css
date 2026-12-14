@@ -11,6 +11,7 @@ html[data-huge] .pane-cmp,
 html[data-huge] .pane-view,
 html[data-huge] .split,
 html[data-huge] .watermark,
+html[data-huge] .starts,
 html[data-huge] .statusbar > .sb-l:not(.hg-sb),
 html[data-huge] .statusbar .cursor {
   display: none;

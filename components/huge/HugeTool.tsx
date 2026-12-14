@@ -43,6 +43,8 @@ function IconBtn({ icon, label, onClick, on, tip }: { icon: IconName; label: str
 function FileBar({ s }: { s: HugeSession }) {
   const name = useHuge(s.ui, (u) => u.name);
   const size = useHuge(s.ui, (u) => u.size);
+  // (Re-drawn when edits come or go: a file with unsaved edits isn't offered to the editor.)
+  useHuge(s.ui, (u) => !!u.edit?.edited);
   const t = useT();
   return (
     <div className="toolbar hg-file" role="toolbar" aria-label={t('File')}>
@@ -56,6 +58,12 @@ function FileBar({ s }: { s: HugeSession }) {
       </span>
       <span className="grow" />
       <EditButtons s={s} />
+      {s.fitsEditor && (
+        <button type="button" className="btn hg-to-editor" onClick={() => s.openInEditor()} data-tip={t('Open it in the regular editor, with every tool. It holds the whole file in memory, several times its size.')}>
+          <Icon name="code" />
+          <span className="lbl">{t('Open in editor')}</span>
+        </button>
+      )}
       <button type="button" className="btn" onClick={() => (s.editable ? void s.openFile() : act((e) => e.openFile()))} data-tip={t('Open another file')}>
         <Icon name="open" />
         <span className="lbl">{t('Open file')}</span>
@@ -492,6 +500,12 @@ function NotYet({ s }: { s: HugeSession }) {
         <Icon name="tree" size={14} />
         <span className="lbl">{t('Open the tree')}</span>
       </button>
+      {s.fitsEditor && (
+        <button type="button" className="btn" onClick={() => s.openInEditor()}>
+          <Icon name="code" size={14} />
+          <span className="lbl">{t('Open in editor')}</span>
+        </button>
+      )}
     </div>
   );
 }

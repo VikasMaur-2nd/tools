@@ -461,7 +461,7 @@
     ]
   },
   "json-to-csv": {
-    "hash": "f4961188a265",
+    "hash": "67d61e8bbc6a",
     "title": "JSON a CSV con columnas para campos anidados",
     "description": "Convierte registros JSON a CSV sin subir datos. Tool Kumar aplana los campos anidados en columnas con nombres separados por puntos, en tu navegador.",
     "heading": "JSON a CSV",
@@ -499,7 +499,7 @@
       },
       {
         "question": "¿Puedo convertir un archivo JSON grande a CSV?",
-        "answer": "Sí. Los archivos de hasta 300 MB se abren en el editor y se convierten aquí. Un archivo mayor se abre en el modo de archivos grandes, donde Convertir escribe el CSV directamente en un archivo mientras lo lee, con las mismas columnas y reglas, sea cual sea su tamaño."
+        "answer": "Sí. Los archivos de hasta 64 MB se abren en el editor y se convierten aquí. Un archivo mayor se abre en el modo de archivos grandes, donde Convertir escribe el CSV directamente en un archivo mientras lo lee, con las mismas columnas y reglas, sea cual sea su tamaño."
       }
     ]
   },
@@ -1387,7 +1387,7 @@
     ]
   },
   "jsonl-viewer": {
-    "hash": "e9ceae835e68",
+    "hash": "3750996c48b0",
     "title": "Visor JSONL para archivos JSON Lines y NDJSON",
     "description": "Abre un archivo .jsonl o .ndjson y explora sus registros en árbol o tabla. Tool Kumar lee JSON Lines en tu navegador sin subir el archivo.",
     "heading": "Visor JSONL",
@@ -1430,7 +1430,7 @@
       },
       {
         "question": "¿Puede abrir un archivo JSONL de varios gigabytes?",
-        "answer": "Sí. Un archivo de más de 300 MB se abre en el modo de archivos grandes, que lee los registros del disco a medida que exploras en lugar de cargarlos todos, así que tu memoria no limita su tamaño. También puede resumir los campos de todos los registros y convertir o dividir el archivo."
+        "answer": "Sí. Un archivo de más de 64 MB se abre en el modo de archivos grandes, que lee los registros del disco a medida que exploras en lugar de cargarlos todos, así que tu memoria no limita su tamaño. También puede resumir los campos de todos los registros y convertir o dividir el archivo."
       }
     ],
     "guides": [
@@ -1616,7 +1616,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "6183ad81c2f8",
+    "hash": "8ec22c8c8795",
     "title": "Visor de archivos JSON grandes de varios GB",
     "description": "Abre archivos JSON y JSON Lines de muchos gigabytes en tu navegador. Explora mientras se leen, busca, edita, divide o convierte a CSV, sin subir nada.",
     "heading": "Visor de archivos JSON grandes",
@@ -1627,16 +1627,16 @@
     ],
     "intro": "Abre un archivo JSON o JSON Lines de cualquier tamaño, incluso uno más grande que la memoria de tu equipo. Explóralo como árbol, tabla, grafo o texto mientras todavía se lee, busca en él, salta a una ruta, mira la estructura de todos los registros, edítalo y guárdalo, o divídelo y conviértelo a CSV. El archivo se lee desde tu disco en este navegador y nunca se sube.",
     "modeLabel": "Vista de árbol para archivos de cualquier tamaño",
-    "exampleLabel": "Aquí, una muestra pequeña ocupa el lugar de tu archivo. Abre el tuyo: si pasa de 300 MB se abre en el modo de archivos grandes, que muestra en la barra de estado el progreso de la lectura y después el tamaño, las líneas y los nodos del archivo.",
+    "exampleLabel": "Aquí, una muestra pequeña ocupa el lugar de tu archivo. Abre el tuyo: si pasa de 64 MB se abre en el modo de archivos grandes, que muestra en la barra de estado el progreso de la lectura y después el tamaño, las líneas y los nodos del archivo.",
     "steps": [
-      "Elige Abrir archivo (Ctrl+O, o ⌘O en un Mac) o arrastra el archivo a la página. Un archivo de más de 300 MB se abre en el modo de archivos grandes. Un archivo .json.gz o .jsonl.gz se descomprime primero.",
+      "Elige Abrir archivo (Ctrl+O, o ⌘O en un Mac) o arrastra el archivo a la página. Un archivo de más de 64 MB se abre en el modo de archivos grandes. Un archivo .json.gz o .jsonl.gz se descomprime primero.",
       "Explora de inmediato: la barra de estado muestra cuánto se ha indexado y el tiempo restante. Despliega el Árbol o cambia a Formatear, Tabla o Grafo. Los arrays grandes muestran 1,000 elementos a la vez, con botones para ver los siguientes e ir a un índice.",
       "Pulsa Ctrl+F (⌘F) para buscar en todo el archivo, o Ctrl+G (⌘G) para ir a una línea, una fila o una ruta como $.records[120000].email.",
       "Abre la vista Estructura para ver los tipos, los recuentos y los valores de cada ruta en todos los registros, o Convertir para escribir CSV, JSON Lines, partes divididas o los registros que cumplen tus condiciones en un archivo nuevo.",
       "Edita valores en el árbol, la tabla o el grafo, o el texto en la vista Formatear, y pulsa Ctrl+S (⌘S) para guardar."
     ],
     "options": [
-      "Los archivos de más de 300 MB se abren en el modo de archivos grandes, y en un dispositivo que informa de poca memoria también los más pequeños. Los demás archivos se abren en el editor normal, que tiene todas las herramientas.",
+      "Los archivos de más de 64 MB se abren en el modo de archivos grandes, igual que un texto pegado de ese tamaño, y en un dispositivo que informa de poca memoria también los más pequeños. Los demás archivos se abren en el editor normal, que tiene todas las herramientas, y Abrir en el editor lleva allí un archivo de hasta 300 MB.",
       "Los archivos .jsonl y .ndjson se abren como una lista de registros. Un archivo .json con varios valores seguidos también se abre como lista, con un aviso.",
       "Guardar en el mismo archivo funciona en Chrome y Edge, después de que el navegador pida permiso. Eso vacía el historial de deshacer; guardar con otro nombre lo conserva. Firefox y Safari descargan el archivo editado. Los cambios sin guardar se conservan en este navegador y se ofrecen de nuevo al volver a abrir el mismo archivo.",
       "Un archivo .gz grande se descomprime en el almacenamiento del navegador antes de abrirse, así que necesita espacio libre en disco para su tamaño completo. En Firefox y Safari, los resultados de Convertir también se guardan ahí antes de descargarse. Una ventana privada puede no permitir este almacenamiento.",
@@ -1646,7 +1646,7 @@
     "faqs": [
       {
         "question": "¿Cómo abro un archivo JSON grande?",
-        "answer": "Abre esta página en un navegador actual en Windows, macOS o Linux, elige Abrir archivo (Ctrl+O, o ⌘O en un Mac) o arrastra el archivo a la página. Los archivos de más de 300 MB se abren en el modo de archivos grandes: las primeras filas aparecen enseguida y el resto se lee en segundo plano. No se instala ni se sube nada."
+        "answer": "Abre esta página en un navegador actual en Windows, macOS o Linux, elige Abrir archivo (Ctrl+O, o ⌘O en un Mac) o arrastra el archivo a la página. Los archivos de más de 64 MB se abren en el modo de archivos grandes: las primeras filas aparecen enseguida y el resto se lee en segundo plano. No se instala ni se sube nada."
       },
       {
         "question": "¿Qué hago si un archivo JSON es demasiado grande para abrirlo?",

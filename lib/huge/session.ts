@@ -10,6 +10,7 @@ import { formatPath, parsePath } from '../json/path';
 import { rt } from '../i18n/ui';
 import { reportError, track } from '../analytics';
 import { store } from '../engine/store';
+import { MAX_DOCUMENT } from '../engine/rules';
 import type { ReactNode } from 'react';
 import type { Portal } from './kit';
 import { fileKind, type Events, type InputSource } from '../analytics/events';
@@ -41,8 +42,8 @@ export interface HugeHost {
   saveBlob(blob: Blob, name: string): void;
   /** Back to the editor (huge mode closed by the user). */
   focusEditor(): void;
-  /** Opens a file (again: as text, whatever it looks like). */
-  loadFile(f: File, source: InputSource, asText: boolean): Promise<void>;
+  /** Opens a file (again: as text, whatever it looks like). `editor`: in the editor, whatever its size (up to MAX_DOCUMENT). */
+  loadFile(f: File, source: InputSource, asText: boolean, editor?: boolean): Promise<void>;
   /** The normal tool's editor (huge mode makes another of its kind for "Edit as text": see kit.ts). */
   readonly ed: Editor;
 }
@@ -1529,6 +1530,22 @@ export class HugeSession {
     if (a === 'save' && !(await this.save())) return;
     if (a === 'discard') await this.src.edits?.dropSession().catch(() => undefined);
     this.close(true);
+  }
+
+  /**
+   * Whether the editor can take this file instead (see openInEditor): one the editor holds (up to MAX_DOCUMENT), not
+   * a copy made for huge mode (a .gz file's, removed when the session closes), without unsaved edits.
+   */
+  get fitsEditor() {
+    return this.meta.size <= MAX_DOCUMENT && !this.meta.copy && !this.ui.get().edit?.edited;
+  }
+
+  /** Opens the file in the editor instead, with every tool there (it holds the document whole: several times the memory). */
+  openInEditor() {
+    if (this.dead || !this.fitsEditor) return;
+    const f = this.meta.file;
+    track('feature_used', { feature: 'huge_open_in_editor' });
+    void this.host.loadFile(f instanceof File ? f : new File([f], this.meta.name), this.meta.source, false, true);
   }
 
   /** Huge mode's Open file: the system's picker where there is one (its handle kept for Save), else the file input. */

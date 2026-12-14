@@ -145,6 +145,16 @@ export interface EditorEvents {
   /** A paste replaces the whole document with `text`: true if the listener loads it instead (see Engine.load). */
   fullPaste?(text: string): boolean;
   /**
+   * Any paste, before the editor takes it: true if the listener opens `text` elsewhere instead (one too big for
+   * the editor opens in huge-file mode, see Engine.bigPaste).
+   */
+  bigPaste?(text: string): boolean;
+  /**
+   * A paste of text too long for a string (Chromium's getData gives '' past ~512M characters, and the browser's own
+   * paste of it then crashes the tab): the listener reads it another way (as a file, see Engine.pasteUnread).
+   */
+  pasteUnread?(): void;
+  /**
    * Input is about to be handled: a document still on its way to the editor must arrive first.
    * `edit`: the input edits, so the document is editable at once (else it arrives as it would have).
    */
@@ -968,7 +978,7 @@ export class Editor {
 
   /** Pastes `text` where Ctrl+V would put it (see onPaste and viewPaste). */
   paste(text: string) {
-    if (this.locked || !text) return;
+    if (this.locked || !text || this.ev.bigPaste?.(text)) return;
     this.ev.flush?.(true);
     text = lf(text);
     if (this.view) {
@@ -2262,12 +2272,16 @@ export class Editor {
 
   private onPaste = (e: ClipboardEvent) => {
     if (this.locked) return void e.preventDefault();
+    // (Read once: each read of a big clipboard is another copy of it.)
+    const text = e.clipboardData?.getData('text/plain');
+    // Too big for the editor: opened elsewhere, before anything here holds it.
+    if (text && this.ev.bigPaste?.(text)) return void e.preventDefault();
+    if (this.unread(e, text)) return;
     this.ev.flush?.(true);
     // (The quiet view: the paste goes in at its caret, in the editor.)
-    if (this.view) return this.viewPaste(e);
+    if (this.view) return this.viewPaste(e, text);
     const ta = this.ta;
     if (this.surface) {
-      const text = e.clipboardData?.getData('text/plain');
       if (text) {
         e.preventDefault();
         const [a, b] = this.selection;
@@ -2278,7 +2292,6 @@ export class Editor {
     }
     this.pasteFull = !ta.value.trim() || (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length);
     // Browsers insert multi-line text line by line (slow for big pastes): do it ourselves.
-    const text = e.clipboardData?.getData('text/plain');
     if (text && this.pasteFull && this.ev.fullPaste?.(text.replace(/\r\n?/g, '\n'))) return void e.preventDefault();
     if (text && (text.length > 20_000 || countLines(text, 200) >= 200)) {
       e.preventDefault();
@@ -2455,13 +2468,23 @@ export class Editor {
   /** The quiet view: a paste goes in at its caret, in the editor. */
   private onViewPaste = (e: ClipboardEvent) => {
     if (e.target === this.ta) return;
+    const text = e.clipboardData?.getData('text/plain');
+    if (text && !this.locked && this.ev.bigPaste?.(text)) return void e.preventDefault();
+    if (!this.locked && this.unread(e, text)) return;
     this.ev.flush?.(false);
-    if (this.view) this.viewPaste(e);
+    if (this.view) this.viewPaste(e, text);
   };
 
-  private viewPaste(e: ClipboardEvent) {
+  /** Text was pasted that the browser couldn't hand over as a string (see pasteUnread): read another way. True if so. */
+  private unread(e: ClipboardEvent, text: string | undefined) {
+    if (text || !this.ev.pasteUnread || !e.clipboardData?.types.includes('text/plain')) return false;
+    e.preventDefault();
+    this.ev.pasteUnread();
+    return true;
+  }
+
+  private viewPaste(e: ClipboardEvent, text: string | undefined) {
     if (this.locked) return void e.preventDefault();
-    const text = e.clipboardData?.getData('text/plain');
     if (!text) return;
     e.preventDefault();
     const at = this.vcaret;

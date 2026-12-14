@@ -216,14 +216,19 @@ test('a 50 MB string: valid, and the tree shows it without freezing the page', a
   t.check(row.startsWith('root"abcdefghij ÄÖÜ 東京 \\n \\"q\\" 🚀 abcdefghij'), 'the row starts with the string', row.slice(0, 60));
 });
 
-test('a 200 MB string of non-ASCII text opens as valid JSON', { known: (engine) => (engine === 'chromium' ? 'bug: V8 Zone OOM in a worker kills the tab (BREAKER-REPORT F3)' : undefined) }, async (t) => {
+test('a 200 MB string of non-ASCII text opens in large-file mode as valid JSON', async (t) => {
+  // (Too big for the editor since large-file mode starts at 64 MB: the editor's V8 Zone OOM in its worker, BREAKER-REPORT
+  // F3, is out of reach. Only its bytes are read, a window at a time.)
   await heavyLock(t);
   const { page } = t;
   let crashed = false;
   page.on('crash', () => (crashed = true));
-  const st = await open(t, 'one-text-200mb', { minutes: 5 }).catch((e) => ({ error: String(e).slice(0, 120) }));
+  await t.open('/');
+  await page.locator('.app:visible input[type=file]').setInputFiles(bigFixture('one-text-200mb'));
+  const stats = await until(page, () => window.__vis('.hg-sb .stats')?.textContent || null, null, { timeout: 5 * 60_000 * slow(t) }).catch((e) => ({ error: String(e).slice(0, 120) }));
   t.check(!crashed, 'the tab survives');
-  t.check(st?.msg === 'Valid JSON' && st.stats === '1 line · 1 node · depth 0', 'valid, one node', st);
+  t.check(stats === '1 line · 1 node · depth 0', 'valid, one node', stats);
+  t.check(!(await page.evaluate(() => window.__vis('.hg-sb .err, .hg-sb .warn'))), 'no error');
 });
 
 /** Starts recording the longest gap between frames (window.__gap.max). */
