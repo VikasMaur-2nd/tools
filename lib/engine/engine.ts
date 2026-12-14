@@ -2516,9 +2516,17 @@ export class Engine {
   private bigPaste = (text: string, source: InputSource = 'paste') => {
     if (text.length <= editorLimit()) return false;
     // (Its huge_opened event says it was pasted.)
-    void this.loadFile(new File([text], 'pasted.json', { type: 'application/json' }), source);
+    void this.loadFile(new File([text], this.pastedName(text), { type: 'text/plain' }), source);
     return true;
   };
+
+  /**
+   * A big paste's file name: .json, or the input's format when it is read as another and the paste doesn't start
+   * like JSON (huge mode then says it doesn't convert that yet, instead of an error at its first character).
+   */
+  private pastedName(text?: string) {
+    return `pasted.${this.inFmt === 'json' || (text !== undefined && /^\s*[[{]/.test(text.slice(0, 4096))) ? 'json' : this.inFmt}`;
+  }
 
   /**
    * The clipboard's text as a file (Clipboard API read(): no string made of it, whatever its size), null if the
@@ -2527,9 +2535,9 @@ export class Engine {
   private async clipboardFile(): Promise<File | null> {
     try {
       for (const item of await navigator.clipboard.read()) {
-        if (item.types.includes('text/plain')) return new File([await item.getType('text/plain')], 'pasted.json', { type: 'application/json' });
+        if (item.types.includes('text/plain')) return new File([await item.getType('text/plain')], this.pastedName(), { type: 'text/plain' });
       }
-      return new File([], 'pasted.json');
+      return new File([], this.pastedName());
     } catch {
       return null;
     }
