@@ -283,6 +283,15 @@ export class HugeLinesView {
   }
 
   /** The line at the top of the view. */
+  /** Where it's scrolled (px), as the editor's rows count it (the same row height and padding). */
+  get scrollTop() {
+    return this.sc.top;
+  }
+  set scrollTop(top: number) {
+    this.sc.top = top;
+    this.render(false);
+  }
+
   get topLine() {
     return this.visible[0];
   }

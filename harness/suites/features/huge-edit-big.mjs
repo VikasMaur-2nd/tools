@@ -103,18 +103,15 @@ test('huge edit, a big file: keystroke to paint while typing in the Format view'
   await page.evaluate((small) => (small ? localStorage.setItem('tk:hugeMin', '0') : localStorage.removeItem('tk:hugeMin')), MB < 300);
   await page.locator('.app:visible input[type=file]').setInputFiles(path);
   t.assert(await until(page, () => /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 300_000 }), 'read');
-  // The Format view at its middle line (Go to line), then editing the file's text there.
-  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-format]')?.click());
+  // The file's text, editable on the left once read: Go to line there, its middle line.
   const lines = await page.evaluate(() => Number((window.__vis('.hg-sb')?.textContent ?? '').match(/([\d,]+) lines/)?.[1].replace(/,/g, '') ?? 0));
   const middle = Math.floor(lines / 2);
-  await page.locator('#hg-format').focus();
+  t.assert(await until(page, () => !!document.querySelector('.hg-fe .ed textarea'), null, { timeout: 30_000 }), 'the editor, once read');
+  await page.locator('.hg-fe .ed textarea').focus();
   await page.keyboard.press(`${MOD}+g`);
-  await page.locator('.hg .hg-ask input').fill(String(middle));
+  await page.locator('.hg-in .hg-ask input').fill(String(middle));
   await page.keyboard.press('Enter');
-  await until(page, () => !!document.querySelector('#hg-format .hg-cur'), null);
-  await page.locator('#hg-format').focus();
-  await page.keyboard.press('F2');
-  t.assert(await until(page, () => !!document.querySelector('.hg-fe .ed textarea') && /Ln [\d,]+, Col/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 30_000 }), 'editing the middle of the file');
+  t.assert(await until(page, (n) => new RegExp(`^Ln ${n}, Col`).test((window.__vis('.statusbar .cursor')?.textContent ?? '').replace(/(\d),(?=\d)/g, '$1')) && !!document.activeElement?.closest('.hg-fe'), middle, { timeout: 30_000 }), 'editing the middle of the file', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
   // Inside the record's last string ("note": …"},): typing keeps the document valid.
   await page.keyboard.press('End');
   for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowLeft');

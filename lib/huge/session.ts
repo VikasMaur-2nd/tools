@@ -82,6 +82,8 @@ export type EditFrom = Events['huge_edit']['from'];
 const BOX_MAX = 64 * 1024;
 /** Typing joined into one undo step by the core: changes this close together (ms, editor.ts TYPING_MS). */
 const TYPING_PAUSE = 1000;
+/** A pause in typing this long (ms): the views read the document again (the text editor's changes shown there). */
+const TYPED_REFRESH = 600;
 /** How long another tab must have held the file before the file bar says so (ms; REVIEW-4 m4). */
 const OTHER_TAB_MS = 1000;
 /** How long "Discarded the 12 kept changes · Undo" is offered (ms). */
@@ -97,8 +99,10 @@ export interface FormatEditApi {
   caretByte(): number;
   /** The window read again where it is (after undo). */
   reload(): Promise<void>;
-  /** The caret at byte `at` (the window read there if it's outside). */
-  goto(at: number): Promise<void>;
+  /** The caret at byte `at` (the window read there if it's outside); the keys to it unless `focus` is false. */
+  goto(at: number, focus?: boolean): Promise<void>;
+  /** Where the editor is scrolled (px: the file as written's rows are as tall, so it shows the same lines). */
+  top(): number;
 }
 
 let seq = 0;
@@ -287,6 +291,7 @@ export class HugeSession {
     clearTimeout(this.otherTimer);
     window.removeEventListener('beforeunload', this.onUnload);
     clearTimeout(this.growTimer);
+    clearTimeout(this.typedTimer);
     // What's typed in the Format view goes first, the newest key too; then closing keeps the edits not kept yet, and
     // ends the core's worker. Replaced by another document with unsaved edits: they are said kept once they are, and
     // offered when the file is opened again.
@@ -362,13 +367,17 @@ export class HugeSession {
       this.report(st.error ? 'error' : st.cancelled ? 'cancelled' : 'done');
       if (st.error && st.bytes < 1) this.host.toast(`${this.meta.name} isn't valid JSON`, 'err');
     }
-    // (The Format view's text being edited: the other views read the document again when that ends; each key's
+    // (The file's text being edited: the other views read the document again in a pause in typing; each key's
     // state would otherwise send them all to the worker, ahead of the next key.)
-    if (this.ui.get().fe) return;
+    if (this.ui.get().fe && !(ended && !wasEnded)) return;
     // The views take the counts that grew, at most once a second (and at once when it ends, or when the
     // Format view's first lines are there to read). Done before (an edit's state): nothing grew.
     if (ended) {
-      if (!wasEnded) this.grow(true);
+      if (!wasEnded) {
+        this.grow(true);
+        // (Read: its text editable on the left.)
+        this.autoEdit();
+      }
     } else if ((this.lines && !this.lines.count && this.src.lineCount(this.lines.mode) > 0) || (this.input && !this.input.count && this.src.lineCount('raw') > 0)) this.grow(false);
     // (Four times as often in the first seconds: the first rows and counts show at once.)
     else if (!this.growTimer) this.growTimer = setTimeout(() => this.grow(false), Math.max(0, (now - this.began < 3000 ? GROW_EVERY / 4 : GROW_EVERY) - (now - this.grewAt)));
@@ -486,6 +495,8 @@ export class HugeSession {
     }));
     if (this.sel) void this.showInput(this.sel.node.at);
     else input.render(true);
+    // (A file read before this mounted: editable now.)
+    requestAnimationFrame(() => this.autoEdit());
     return () => {
       if (this.input === input) this.input = null;
       input.destroy();
@@ -628,7 +639,6 @@ export class HugeSession {
   setView(view: HugeView) {
     const was = this.ui.get().view;
     if (view === was) return;
-    if (this.ui.get().fe) void this.exitFormatEdit(false);
     if (view === 'graph') {
       this.graph?.activate();
       void this.graphFor();
@@ -679,14 +689,15 @@ export class HugeSession {
 
   // ── Selection ──────────────────────────────────────────────────────────
 
-  private select(node: HugeNode, path: Seg[], from: 'tree' | 'table' | 'lines' | 'input' | 'graph', at?: number[]) {
+  private select(node: HugeNode, path: Seg[], from: 'tree' | 'table' | 'lines' | 'input' | 'graph', at?: number[], quiet = false) {
     const sel: { node: HugeNode; path: Seg[]; at?: number[] } = { node, path, ...(at && at.length === path.length && { at }) };
     this.sel = sel;
     // (No index path given (the table, the graph): found from the value's first byte, which says which member.)
     if (!sel.at && path.length) void this.indexPath(node, path).then((x) => x && this.sel === sel && (sel.at = x));
     this.ui.set({ sel: { path: formatPath(path), t: node.t, bytes: node.end < 0 ? -1 : node.end - node.at, count: node.count, partial: !!node.partial, named: typeof path[path.length - 1] === 'string', root: !path.length } });
     if (from !== 'lines' && this.lines) void this.showLine(node.at, false);
-    if (from !== 'input' && this.input) void this.showInput(node.at);
+    // (Not after an edit: typing goes on where the caret is.)
+    if (from !== 'input' && !quiet) void this.showInput(node.at);
     // The tree follows a choice in the graph (and the graph one elsewhere, when it shows that value).
     if (from === 'graph') void this.src.resolve(path).then((chain) => chain && !this.dead && this.tree?.reveal(chain, null));
     else this.graph?.select(path);
@@ -724,8 +735,6 @@ export class HugeSession {
 
   /** The line showing offset `at` in the Format view. */
   private async showLine(at: number, hit: boolean) {
-    // (Editing the Format view's text: the window goes there.)
-    if (this.fe && hit) return this.fe.goto(at);
     const lines = this.lines;
     if (!lines) return;
     const k = await this.src.lineOf(lines.mode, Math.max(0, at));
@@ -733,10 +742,11 @@ export class HugeSession {
     lines.goto(k, hit && lines.mode === 'raw' ? at : -1, true);
   }
 
-  /** The line of offset `at` in the document as written, shown (not while its text is edited: the window has it). */
+  /** The line of offset `at` in the document as written, shown (its text edited: the caret goes there, the keys stay). */
   private async showInput(at: number) {
+    if (this.fe) return this.fe.goto(at, false).catch((e: unknown) => this.formatFailed(e));
     const input = this.input;
-    if (!input || this.fe) return;
+    if (!input) return;
     const k = await this.src.lineOf('raw', Math.max(0, at));
     if (this.dead || this.input !== input) return;
     input.goto(k, -1, true);
@@ -857,10 +867,21 @@ export class HugeSession {
   openAsk() {
     const s = this.ui.get();
     let ask: Ask = { kind: 'path' };
-    if (s.view === 'format') ask = { kind: 'line', max: this.lines?.count ?? s.lines };
+    // (From the file as written, or its editor: its lines, as the normal editor's Go to line.)
+    if (document.activeElement?.closest('.hg-in')) ask = { kind: 'line', max: this.src.lineCount('raw'), input: true };
+    else if (s.view === 'format') ask = { kind: 'line', max: this.lines?.count ?? s.lines };
     else if (s.view === 'table' && this.tableAt.node) ask = { kind: 'row', max: this.tableAt.node.count };
     this.askOpen = null;
     this.ui.set({ ask, find: { ...s.find, open: false } });
+  }
+
+  /** Line `k` of the file as written: the caret there in its editor (or the line shown, current). */
+  private async gotoInputLine(k: number) {
+    const [line] = await this.src.lines('raw', k, 1, 1, '');
+    if (this.dead || !line) return;
+    if (this.fe) return this.fe.goto(line.at).catch((e: unknown) => this.formatFailed(e));
+    this.input?.goto(k, -1, true);
+    this.input?.el.focus({ preventScroll: true });
   }
 
   private askIndex(o: Open) {
@@ -888,7 +909,8 @@ export class HugeSession {
     const n = Number(t);
     if (ask.kind === 'line') {
       if (n < 1 || n > ask.max) return false;
-      this.lines?.goto(n - 1, -1, true);
+      if (ask.input) void this.gotoInputLine(n - 1);
+      else this.lines?.goto(n - 1, -1, true);
     } else if (ask.kind === 'row') {
       if (n >= ask.max) return false;
       this.table?.gotoRow(n);
@@ -915,7 +937,10 @@ export class HugeSession {
   async gotoError() {
     const err = this.problem();
     if (!err) return;
-    if (this.fe) return this.fe.goto(err.at);
+    if (this.fe) return this.fe.goto(err.at).catch((e: unknown) => this.formatFailed(e));
+    // (Its text editable: the editor opens there.)
+    const e = this.ui.get().edit;
+    if (this.editing && e && !e.saving && !e.busy && this.src.state().done) return this.formatEdit(err.at);
     const input = this.input;
     if (!input) return;
     input.setError(err.line - 1, err.col - 1);
@@ -1092,7 +1117,7 @@ export class HugeSession {
   private async reoffer() {
     // (From the Format view's text editing: what's typed goes in first, and is undone with the rest. Asked before
     // the toast goes, so an Undo that can't run now isn't lost: REVIEW-4 M1.)
-    if (this.ui.get().fe) await this.exitFormatEdit(false);
+    await this.fe?.flush();
     if (this.dead) return;
     // A save running, or the document read again after an edit: the Undo waits for it, and runs then if it still can
     // (editState). The toast is gone by now (the host clears it before its action), so it's said.
@@ -1117,12 +1142,6 @@ export class HugeSession {
   private canEdit(): boolean {
     const e = this.ui.get().edit;
     if (!e || !this.editing || this.dead) return false;
-    // (The Format view's editing window holds the document's bytes as they were: an edit from elsewhere would leave
-    // it stale, and its next key would be written at old offsets. Its own undo and redo read it again.)
-    if (this.ui.get().fe) {
-      this.host.toast('Leave text editing first (Esc)', 'info');
-      return false;
-    }
     if (e.saving) {
       this.host.toast('Wait for the save to finish', 'info');
       return false;
@@ -1137,6 +1156,12 @@ export class HugeSession {
   /** Runs edit `op` (one undo step): the views read the document again after it. */
   async edit(op: EditOp, from: EditFrom): Promise<boolean> {
     if (!this.canEdit()) return false;
+    // (What's typed in the text editor goes first: the edit is made on the document with it, and the editor's window
+    // is read again after it: afterEdit.)
+    if (this.fe) {
+      await this.fe.flush();
+      if (this.dead || !this.canEdit()) return false;
+    }
     this.setEdit({ busy: true });
     const ok = await this.editing!.run(op, from);
     if (!this.dead) this.editState();
@@ -1144,13 +1169,13 @@ export class HugeSession {
   }
 
   undo(from: EditFrom) {
-    if (this.fe) return void this.formatUndo('undo', from);
+    if (this.fe && from === 'format') return void this.formatUndo('undo', from);
     if (this.ui.get().edit?.canUndo) void this.edit({ op: 'undo' }, from);
     else if (this.editing) this.host.toast('Nothing to undo', 'info');
   }
 
   redo(from: EditFrom) {
-    if (this.fe) return void this.formatUndo('redo', from);
+    if (this.fe && from === 'format') return void this.formatUndo('redo', from);
     if (this.ui.get().edit?.canRedo) void this.edit({ op: 'redo' }, from);
     else if (this.editing) this.host.toast('Nothing to redo', 'info');
   }
@@ -1160,7 +1185,7 @@ export class HugeSession {
    * again (moved as `fx` says), and `select` selected (where the edit says; else where the selection was, or the
    * nearest value above it that's still there).
    */
-  private async afterEdit(fx: Effect, select: Seg[] | null, selectAt: number[] | null = null) {
+  private async afterEdit(fx: Effect, select: Seg[] | null, selectAt: number[] | null = null, text = true) {
     if (this.dead) return;
     const tree = this.tree;
     const opens = tree ? tree.openPaths().slice(1).map((p) => adjustPath(p, fx)).filter((p): p is Seg[] => !!p) : [];
@@ -1195,7 +1220,7 @@ export class HugeSession {
       if (this.dead) return;
       tree.reload(root, chains, chain);
     }
-    if (chain && path) this.select(chain[chain.length - 1], path, 'tree', chain.slice(1).map((n) => n.i));
+    if (chain && path) this.select(chain[chain.length - 1], path, 'tree', chain.slice(1).map((n) => n.i), true);
     else {
       this.sel = null;
       this.ui.set({ sel: null });
@@ -1220,6 +1245,8 @@ export class HugeSession {
     // Find's matches were places in the document before the edit: searched again.
     const f = this.ui.get().find;
     if (f.open && f.q) this.runFind(f.q);
+    // (The text editor's window holds the bytes from before an edit made elsewhere: read again. Not for its own typing.)
+    if (text) await this.fe?.reload();
   }
 
   /** The value an edit acts on: the selected one (or the root). */
@@ -1338,6 +1365,16 @@ export class HugeSession {
   /** Closes the edit box (focus back to the view). */
   closeBox() {
     this.ui.set({ box: null });
+    this.focusView();
+  }
+
+  /** The text editor's caret rests at byte `at`: the value there is selected in the views. */
+  caretAt(at: number) {
+    if (!this.dead) void this.pickAt(at, 'input').catch(() => undefined);
+  }
+
+  /** The keys to the open view (Esc in the text editor). */
+  focusViews() {
     this.focusView();
   }
 
@@ -1578,11 +1615,17 @@ export class HugeSession {
   private feSeq = 0;
   /** Something was typed since editing began: the other views read the document again when it ends. */
   private feTyped = false;
+  /** The text editor was left (or couldn't open): not opened again by itself (autoEdit) until asked. */
+  private feOff = false;
+  private typedTimer = 0;
   private typedAt = 0;
 
   /** Edits the Format view's text (As written) at byte `at` (default: its current line, or the selection's). */
   async formatEdit(at?: number) {
-    if (this.ui.get().fe || !this.canEdit()) return;
+    // (Open already: the caret goes there.)
+    if (this.ui.get().fe) return void (at !== undefined && this.fe?.goto(at).catch((e: unknown) => this.formatFailed(e)));
+    this.feOff = false;
+    if (!this.canEdit()) return;
     // A node edit on its way: the window opens once it's made, on the document it leaves (read before, it would
     // hold the bytes from before it, and its next key would go in at old offsets: REVIEW-3 D1).
     if (this.editing?.busy) {
@@ -1590,24 +1633,42 @@ export class HugeSession {
       if (this.dead || this.ui.get().fe || !this.canEdit()) return;
     }
     const pos = at ?? (this.input && this.input.currentAt >= 0 ? this.input.currentAt : this.sel?.node.at) ?? 0;
-    this.ui.set({ fe: { id: ++this.feSeq, at: Math.max(0, pos) }, feInfo: null });
+    // (Scrolled where the file as written is: the editor's rows are as tall.)
+    this.ui.set({ fe: { id: ++this.feSeq, at: Math.max(0, pos), top: this.input?.scrollTop, focus: true }, feInfo: null });
+  }
+
+  /**
+   * The file's text editable on the left once it's read (as the normal tool's editor is), where the file as written
+   * is scrolled, the keys left where they are. Not after it was left (exitFormatEdit) until asked again.
+   */
+  private autoEdit() {
+    const input = this.input;
+    const e = this.ui.get().edit;
+    if (this.dead || this.ui.get().fe || this.feOff || !this.editing || !input || !e || e.saving || e.busy || !this.src.state().done) return;
+    this.ui.set({ fe: { id: ++this.feSeq, at: Math.max(0, input.currentAt), top: input.scrollTop, focus: false }, feInfo: null });
   }
 
   /** Leaves the Format view's editing: what's typed goes first; the views read the document again. */
   async exitFormatEdit(focus = true) {
     const fe = this.fe;
     if (!this.ui.get().fe) return;
+    this.feOff = true;
+    clearTimeout(this.typedTimer);
     await fe?.flush();
     const at = fe?.caretByte() ?? -1;
+    const top = fe?.top();
     this.ui.set({ fe: null, feInfo: null });
+    // (The file as written shows the lines the editor did, once it's shown again.)
+    await new Promise((r) => requestAnimationFrame(r));
     if (this.dead) return;
+    if (top !== undefined && this.input) this.input.scrollTop = top;
     if (this.feTyped) {
       this.feTyped = false;
       await this.afterEdit({}, this.sel?.path ?? null);
     }
     if (at >= 0 && this.input) {
       const k = await this.src.lineOf('raw', at);
-      if (!this.dead && this.input) this.input.goto(k, at, true);
+      if (!this.dead && this.input) this.input.goto(k, at, false);
     }
     // (Back to the file as written, where the text was edited.)
     if (focus) requestAnimationFrame(() => document.querySelector<HTMLElement>('#hg-raw')?.focus({ preventScroll: true }));
@@ -1627,6 +1688,22 @@ export class HugeSession {
     this.feTyped = true;
     if (now - this.typedAt > TYPING_PAUSE) track('huge_edit', { op: 'type', from: 'format' });
     this.typedAt = now;
+    this.refreshSoon();
+  }
+
+  /** The views read the document again once typing pauses (each pause: what was typed shows in them). */
+  private refreshSoon() {
+    clearTimeout(this.typedTimer);
+    this.typedTimer = window.setTimeout(() => void this.typingPaused(), TYPED_REFRESH);
+  }
+
+  private async typingPaused() {
+    if (this.dead || !this.feTyped || !this.fe) return;
+    await this.fe.flush();
+    // (Typed again meanwhile: the next pause.)
+    if (this.dead || performance.now() - this.typedAt < TYPED_REFRESH - 50) return;
+    this.feTyped = false;
+    await this.afterEdit({}, this.sel?.path ?? null, null, false);
   }
 
   formatFailed(e: unknown) {
@@ -1638,6 +1715,8 @@ export class HugeSession {
   /** Where the window's caret is (the view bar shows it). */
   formatInfo(info: { line: number; col: number; first: number; last: number }) {
     this.ui.set({ feInfo: info });
+    // (In the status bar, as the normal editor's caret is.)
+    store.set({ cursor: { line: info.line, col: info.col, sel: 0 } });
   }
 
   pasteTooBig(n: number) {
@@ -1663,6 +1742,7 @@ export class HugeSession {
     track('huge_edit', { op, from });
     this.editState();
     await fe.reload();
+    this.refreshSoon();
   }
 
   // ── Keys ───────────────────────────────────────────────────────────────

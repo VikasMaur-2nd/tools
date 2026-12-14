@@ -132,8 +132,8 @@ test('huge mode: the views are Pretty on the right, the file as written on the l
   await page.locator('.hg-ask input').press('Enter');
   t.check(await until(page, () => document.querySelector('#hg-format .hg-cur .cv-n')?.textContent === '2000', null), 'line 2,000 is current and in view');
   t.check(await loaded(page, '#hg-format'), 'its lines read');
-  // As written, on the left: one long line, cut, saying how much more.
-  t.check(await until(page, () => /more$/.test(window.__vis('#hg-raw .cv-l')?.textContent ?? ''), null, { timeout: 8000 }), 'the line is cut and says how much more', await page.evaluate(() => window.__vis('#hg-raw .cv-l')?.textContent?.slice(-30)));
+  // As written, on the left: its one line, in the editor once read.
+  t.check(await until(page, () => !!document.querySelector('.hg-in .hg-fe .ed') && (document.querySelector('.hg-in .ed-hl')?.textContent ?? '').startsWith('{"users":[{"id":0,'), null, { timeout: 8000 }), 'the file as written, editable on the left', await page.evaluate(() => document.querySelector('.hg-in .ed-hl')?.textContent?.slice(0, 40)));
 });
 
 test('huge mode: Find streams matches, steps through them, and $.path goes to a value', async (t) => {
@@ -202,7 +202,8 @@ test('huge mode: a file with a problem says what and where, as the normal path, 
   const banner = await until(page, () => window.__vis('.hg .banner.warn')?.textContent, null);
   t.check(/Not strict JSON/.test(banner ?? '') && /Ln 329, Col 14: Unexpected extra comma/.test(banner ?? ''), 'the issue and its place', banner);
   await page.locator('.hg .banner.warn .btn').click();
-  t.check(await until(page, () => document.querySelector('#hg-raw .hg-cur .cv-n')?.textContent === '329', null), 'Go to error shows line 329 as written, on the left', await page.evaluate(() => document.querySelector('#hg-raw .hg-cur')?.textContent));
+  t.check(await until(page, () => /^Ln 329, Col 14/.test(window.__vis('.statusbar .cursor')?.textContent ?? '') && !!document.activeElement?.closest('.hg-in .hg-fe'), null), 'Go to error puts the caret there, on the left', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
+  t.check(await page.evaluate(() => !!document.querySelector('.hg-in .hg-fe .ed .me')), 'and marks it');
   const sb = await status(page);
   t.check(/Ln 329, Col 14/.test(sb), 'the status bar says it too', sb);
 });
@@ -217,7 +218,7 @@ test('huge mode: several top-level values are a list, with the normal path\'s no
   await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-tree]')?.click());
   t.check(await until(page, () => /\[3\]/.test(window.__vis('#hg-tree .tv-r')?.textContent ?? ''), null), 'the root lists the three values', await page.evaluate(() => window.__vis('#hg-tree .tv-r')?.textContent));
   await page.locator('.hg .banner.warn .btn').click();
-  t.check(await until(page, () => document.querySelector('#hg-raw .hg-errl .cv-n')?.textContent === '1' && !!document.querySelector('#hg-raw .hg-errc'), null), 'Go to error marks where the second value starts', await page.evaluate(() => document.querySelector('#hg-raw .hg-cur')?.textContent));
+  t.check(await until(page, () => /^Ln 1, Col 10/.test(window.__vis('.statusbar .cursor')?.textContent ?? '') && !!document.querySelector('.hg-in .hg-fe .ed .me'), null), 'Go to error marks where the second value starts', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
 });
 
 test('huge mode: progress while indexing, browse meanwhile, Cancel', async (t) => {

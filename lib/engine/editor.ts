@@ -828,6 +828,16 @@ export class Editor {
    */
   lineBase = 0;
   alwaysBig = false;
+  /**
+   * The window's place in the whole document's height: `linesAbove` and `linesBelow` lines of space above and below
+   * its own (huge mode's editor scrolls the whole file; the window is read again where it's scrolled to).
+   */
+  linesAbove = 0;
+  linesBelow = 0;
+  /** Where the first row starts. */
+  private get padT() {
+    return PAD_T + this.linesAbove * LH;
+  }
 
   private wantsSurface(share: number) {
     if (this.alwaysBig) return true;
@@ -900,7 +910,7 @@ export class Editor {
   private pointAt(x: number, y: number) {
     const exact = this.offsetAt(x, y);
     const box = this.body.getBoundingClientRect();
-    const row = Math.max(0, Math.min(this.vrows - 1, Math.floor((y - box.top - this.sc.shift - PAD_T) / LH)));
+    const row = Math.max(0, Math.min(this.vrows - 1, Math.floor((y - box.top - this.sc.shift - this.padT) / LH)));
     const k = this.kAt(row);
     const [a, b] = this.rowSpan(k, row - this.yOf(k));
     const off = exact ?? Math.min(b, a + Math.max(0, Math.round((x - box.left - PAD_L) / this.cw)));
@@ -1178,7 +1188,7 @@ export class Editor {
 
   /** Model line at the top of the view. */
   topLine() {
-    return this.lineAt(this.kAt(Math.floor((this.sc.top - PAD_T) / LH)));
+    return this.lineAt(this.kAt(Math.floor((this.sc.top - this.padT) / LH)));
   }
 
   /** Visual row showing model offset `off` (the caret before that character). */
@@ -1225,7 +1235,7 @@ export class Editor {
     this.el.classList.toggle('wrap', on);
     this.ta.wrap = on && !this.surface ? 'soft' : 'off';
     this.layout();
-    this.sc.top = PAD_T + this.yOf(this.rowOf(top)) * LH;
+    this.sc.top = this.padT + this.yOf(this.rowOf(top)) * LH;
     this.el.scrollLeft = 0;
     this.updateCaret();
     this.placeScope();
@@ -1432,16 +1442,16 @@ export class Editor {
   /** The character at the top of the view and how far above it the view starts, for scrollBack after a new layout. */
   private viewAt() {
     const top = this.sc.top;
-    const r = Math.max(0, Math.floor((top - PAD_T) / LH));
+    const r = Math.max(0, Math.floor((top - this.padT) / LH));
     const k = this.kAt(r);
     const sub = r - this.yOf(k);
     const off = sub > 0 ? this.rowSpan(k, sub)[0] : this.ls[this.lineAt(k)];
-    return { off, dy: top - (PAD_T + r * LH) };
+    return { off, dy: top - (this.padT + r * LH) };
   }
 
   /** Scrolls back to `at` (see viewAt) in the rows now laid out. */
   private scrollBack(at: { off: number; dy: number }) {
-    this.sc.top = Math.max(0, PAD_T + this.vrowOf(at.off) * LH + at.dy);
+    this.sc.top = Math.max(0, this.padT + this.vrowOf(at.off) * LH + at.dy);
   }
 
   /** Display row containing textarea offset `off`. */
@@ -1560,7 +1570,7 @@ export class Editor {
   private refold(anchor: number, patch?: { at: number; end: () => number; cut: boolean }) {
     let [s, e] = this.view ? [this.vcaret, this.vcaret] : this.selection;
     const top = anchor >= 0 ? anchor : this.topLine();
-    const y = PAD_T + this.yOf(this.rowOf(top)) * LH - this.sc.top;
+    const y = this.padT + this.yOf(this.rowOf(top)) * LH - this.sc.top;
     this.buildDisplay();
     // A caret inside a newly folded block moves to the end of its first line.
     const fix = (off: number) => (this.hidden(off) ? this.lineEnd(this.lineAt(this.rowOf(this.lineOf(off)))) : off);
@@ -1590,7 +1600,7 @@ export class Editor {
       ta.setSelectionRange(this.m2d(s), this.m2d(e));
     }
     this.layout();
-    this.sc.top = Math.max(0, PAD_T + this.yOf(this.rowOf(top)) * LH - y);
+    this.sc.top = Math.max(0, this.padT + this.yOf(this.rowOf(top)) * LH - y);
     this.updateCaret();
     this.placeScope();
     this.render(true);
@@ -1621,14 +1631,14 @@ export class Editor {
 
   private layout() {
     const lines = this.ls.length;
-    const gw = Math.round(Math.max(3, String(lines + this.lineBase).length) * this.cw + 38);
+    const gw = Math.round(Math.max(3, String(lines + this.lineBase + this.linesBelow).length) * this.cw + 38);
     if (gw !== this.gutW) {
       this.gutW = gw;
       this.el.style.setProperty('--gw', gw + 'px');
     }
     if (this.wrapper) this.rewrap();
     else this.wy = null;
-    const h = this.vrows * LH + PAD_T + PAD_B;
+    const h = this.vrows * LH + this.padT + PAD_B + this.linesBelow * LH;
     // Wrapped, the body takes the editor's width (CSS); the textarea's text box is --tw wide.
     if (!this.wy && this.maxStale) {
       this.maxCols = maxWidth(this.doc, this.ls);
@@ -1708,8 +1718,8 @@ export class Editor {
     const n = this.rows;
     const st = this.sc.top;
     const vh = this.sc.height;
-    const vf = Math.max(0, Math.floor((st - PAD_T) / LH));
-    const vl = Math.min(n, Math.ceil((st + vh - PAD_T) / LH));
+    const vf = Math.max(0, Math.floor((st - this.padT) / LH));
+    const vl = Math.min(n, Math.ceil((st + vh - this.padT) / LH));
     const wide = this.maxCols > LONG_LINE;
     const vcA = Math.max(0, Math.floor((this.el.scrollLeft - PAD_L) / this.cw));
     const vcB = vcA + Math.ceil(this.sc.width / this.cw);
@@ -1750,8 +1760,8 @@ export class Editor {
       }
     }
     this.draw(html, this.gutterHtml(first, last), offs);
-    this.hlY = first * LH;
-    this.glY = PAD_T + first * LH;
+    this.hlY = (first + this.linesAbove) * LH;
+    this.glY = this.padT + first * LH;
     this.place(true);
   }
 
@@ -1780,8 +1790,8 @@ export class Editor {
     const n = this.rows;
     const total = wy[n];
     const st = this.sc.top;
-    const vf = Math.max(0, Math.floor((st - PAD_T) / LH));
-    const vl = Math.min(total, Math.ceil((st + this.sc.height - PAD_T) / LH));
+    const vf = Math.max(0, Math.floor((st - this.padT) / LH));
+    const vl = Math.min(total, Math.ceil((st + this.sc.height - this.padT) / LH));
     if (!force && vf >= this.rFirst && vl <= this.rLast) return this.place(false);
     const overscan = this.surface ? 8 : OVERSCAN;
     const r0 = Math.max(0, vf - overscan);
@@ -1849,8 +1859,8 @@ export class Editor {
       for (let r = Math.max(r0, y); r < Math.min(r1, y + rows); r++) gut.push(r === y ? `${open}${ln + 1}${f}</div>` : `${open}</div>`);
     }
     this.draw(html, gut, offs);
-    this.hlY = Math.max(0, top) * LH;
-    this.glY = PAD_T + r0 * LH;
+    this.hlY = (Math.max(0, top) + this.linesAbove) * LH;
+    this.glY = this.padT + r0 * LH;
     this.place(true);
   }
 
@@ -2083,7 +2093,7 @@ export class Editor {
     if (!sc || sc[1] >= this.ls.length) return;
     const r1 = this.yOf(this.rowOf(sc[0]));
     const r2 = this.yOf(this.rowOf(sc[1]) + 1);
-    this.scopeY = PAD_T + r1 * LH;
+    this.scopeY = this.padT + r1 * LH;
     this.scopeEl.style.transform = `translateY(${this.scopeY + this.sc.shift}px)`;
     this.scopeEl.style.height = `${(r2 - r1) * LH}px`;
   }
@@ -2095,7 +2105,7 @@ export class Editor {
     const [s, e] = this.selection;
     const ln = this.lineOf(s);
     // Wrapped, the band marks the caret's row (a minified document is one line).
-    this.curY = PAD_T + (this.wy ? this.vrowOf(s) : this.rowOf(ln)) * LH;
+    this.curY = this.padT + (this.wy ? this.vrowOf(s) : this.rowOf(ln)) * LH;
     // (Written only when they change: each style write costs the next layout read a style pass.)
     const tf = `translateY(${this.curY + this.sc.shift}px)`;
     const vis = this.lineOf(e) !== ln ? 'hidden' : '';
@@ -2388,7 +2398,7 @@ export class Editor {
     if (pill) return this.toggleFold(Number(pill.dataset.f));
     if (window.getSelection()?.toString()) return;
     const r = this.body.getBoundingClientRect();
-    const vr = Math.max(0, Math.min(this.vrows - 1, Math.floor((e.clientY - r.top - this.sc.shift - PAD_T) / LH)));
+    const vr = Math.max(0, Math.min(this.vrows - 1, Math.floor((e.clientY - r.top - this.sc.shift - this.padT) / LH)));
     const k = this.kAt(vr);
     const [a, b] = this.rowSpan(k, vr - this.yOf(k));
     const col = Math.max(0, Math.round((e.clientX - r.left - PAD_L) / this.cw));
@@ -2799,7 +2809,7 @@ export class Editor {
     const ln = this.lineOf(off);
     const el = this.el;
     const vh = this.sc.height;
-    const y = PAD_T + this.vrowOf(off) * LH;
+    const y = this.padT + this.vrowOf(off) * LH;
     const st = this.sc.top;
     if (y < st + LH || y + LH * 2 > st + vh) {
       this.sc.top = center ? y - vh / 2 + LH : y < st + LH ? y - LH : y - vh + LH * 3;
@@ -2815,7 +2825,7 @@ export class Editor {
   /** Is `off` currently on screen (vertically and horizontally)? */
   isVisible(off: number) {
     if (this.hidden(off)) return false;
-    const y = PAD_T + this.vrowOf(off) * LH;
+    const y = this.padT + this.vrowOf(off) * LH;
     const el = this.el;
     const st = this.sc.top;
     if (y < st || y + LH > st + this.sc.height) return false;

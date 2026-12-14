@@ -1,41 +1,41 @@
 {
   "es": {
-    "huge": "/i18n/huge-strings.es.bc469aa0bcb3.json",
+    "huge": "/i18n/huge-strings.es.446d2a00b2a6.json",
     "schema": "/i18n/schema-strings.es.513d7be9fc0d.json",
     "flatten": "/i18n/flatten-strings.es.5eeca384d156.json"
   },
   "pt": {
-    "huge": "/i18n/huge-strings.pt.6b1c2ced4807.json",
+    "huge": "/i18n/huge-strings.pt.72c71c6574a8.json",
     "schema": "/i18n/schema-strings.pt.7389320c7807.json",
     "flatten": "/i18n/flatten-strings.pt.0ea69a68fcec.json"
   },
   "de": {
-    "huge": "/i18n/huge-strings.de.2bc28e48bfed.json",
+    "huge": "/i18n/huge-strings.de.e99b6e29ed1e.json",
     "schema": "/i18n/schema-strings.de.6b39088d274d.json",
     "flatten": "/i18n/flatten-strings.de.85f6f08dbc99.json"
   },
   "fr": {
-    "huge": "/i18n/huge-strings.fr.d03fe9eed36d.json",
+    "huge": "/i18n/huge-strings.fr.dc5ebac31a7b.json",
     "schema": "/i18n/schema-strings.fr.1257602e3500.json",
     "flatten": "/i18n/flatten-strings.fr.c3d4b2c63d75.json"
   },
   "ja": {
-    "huge": "/i18n/huge-strings.ja.6ecd8474b904.json",
+    "huge": "/i18n/huge-strings.ja.692409ca911c.json",
     "schema": "/i18n/schema-strings.ja.b3c2690aaeb7.json",
     "flatten": "/i18n/flatten-strings.ja.0ac9baf258ba.json"
   },
   "ko": {
-    "huge": "/i18n/huge-strings.ko.2dd3df8b7c75.json",
+    "huge": "/i18n/huge-strings.ko.5a16b824e497.json",
     "schema": "/i18n/schema-strings.ko.1836d5e14d0d.json",
     "flatten": "/i18n/flatten-strings.ko.c1857c175432.json"
   },
   "zh": {
-    "huge": "/i18n/huge-strings.zh.a95d669c3d44.json",
+    "huge": "/i18n/huge-strings.zh.634bc09e2682.json",
     "schema": "/i18n/schema-strings.zh.606fe7c5fef2.json",
     "flatten": "/i18n/flatten-strings.zh.d8fc409a7456.json"
   },
   "ru": {
-    "huge": "/i18n/huge-strings.ru.b506d099b041.json",
+    "huge": "/i18n/huge-strings.ru.8ffa9096a056.json",
     "schema": "/i18n/schema-strings.ru.53e570360ad9.json",
     "flatten": "/i18n/flatten-strings.ru.47b187c06002.json"
   }

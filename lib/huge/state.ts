@@ -10,7 +10,7 @@ export type HugeView = 'format' | 'tree' | 'table' | 'shape' | 'graph' | 'conver
 export const HUGE_VIEWS: HugeView[] = ['format', 'tree', 'table', 'graph', 'convert', 'compare', 'shape'];
 
 /** What a "Go to" bar asks for. */
-export type Ask = { kind: 'line'; max: number } | { kind: 'index'; max: number; partial: boolean } | { kind: 'path' } | { kind: 'row'; max: number };
+export type Ask = { kind: 'line'; max: number; /** The file as written's lines (the left pane). */ input?: boolean } | { kind: 'index'; max: number; partial: boolean } | { kind: 'path' } | { kind: 'row'; max: number };
 
 export interface HugeUI {
   name: string;
@@ -45,7 +45,8 @@ export interface HugeUI {
   /** The edit menu (right click, the menu key): where, and whether the keyboard opened it. */
   menu: { x: number; y: number; keyboard: boolean } | null;
   /** The Format view's text being edited (a window of it), from byte `at`; and where its caret is. */
-  fe: { id: number; at: number } | null;
+  /** The file's text edited (the left pane's editor): opened at byte `at`, scrolled to `top` (px) if given. */
+  fe: { id: number; at: number; top?: number; focus?: boolean } | null;
   feInfo: { line: number; col: number; first: number; last: number } | null;
 }
 

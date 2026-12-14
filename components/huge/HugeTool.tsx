@@ -13,7 +13,7 @@ import { act } from '@/lib/engine/instance';
 import { useT } from '@/lib/i18n/react';
 import { current, type HugeSession } from '@/lib/huge/session';
 import { HUGE_VIEWS, type HugeStore, type HugeUI, type HugeView } from '@/lib/huge/state';
-import { useUI } from '@/lib/engine/store';
+import { store, useUI } from '@/lib/engine/store';
 import type { Portal } from '@/lib/huge/kit';
 import { Icon, type IconName } from '../icons';
 import { MHead, MItem, MSep, Menu } from '../menu';
@@ -46,7 +46,6 @@ function FileBar({ s }: { s: HugeSession }) {
   const size = useHuge(s.ui, (u) => u.size);
   // (Re-drawn when edits come or go: a file with unsaved edits isn't offered to the editor.)
   useHuge(s.ui, (u) => !!u.edit?.edited);
-  const editing = useHuge(s.ui, (u) => !!u.fe);
   const t = useT();
   return (
     <div className="toolbar hg-file" role="toolbar" aria-label={t('File')}>
@@ -60,15 +59,6 @@ function FileBar({ s }: { s: HugeSession }) {
       </span>
       <span className="grow" />
       <EditButtons s={s} />
-      {editing ? (
-        <FormatEditBar s={s} />
-      ) : (
-        s.editable && (
-          <button type="button" className="btn sm hg-txtbtn hg-edit-text" onClick={() => void s.formatEdit()} data-tip={`${t('Edit the text here')}${t(' · ')}F2`}>
-            {t('Edit')}
-          </button>
-        )
-      )}
       <Menu label="Input options">
         {(close) => (
           <>
@@ -325,13 +315,14 @@ function FindInput({ s }: { s: HugeSession }) {
   );
 }
 
-function AskBar({ s }: { s: HugeSession }) {
+/** The "Go to" bar: over the views, or (Go to line from the file as written) over it, `left`. */
+function AskBar({ s, left = false }: { s: HugeSession; left?: boolean }) {
   const ask = useHuge(s.ui, (u) => u.ask);
   const view = useHuge(s.ui, (u) => u.view);
   const t = useT();
   const [text, setText] = useState('');
   const [bad, setBad] = useState(false);
-  if (!ask) return null;
+  if (!ask || (ask.kind === 'line' && !!ask.input) !== left) return null;
   const label =
     ask.kind === 'line'
       ? t('Go to line (1 to {max})', { max: t.num(ask.max) })
@@ -342,7 +333,7 @@ function AskBar({ s }: { s: HugeSession }) {
           : t('Go to path, such as $.users[0].name');
   const close = () => {
     s.closeAsk();
-    document.querySelector<HTMLElement>(`#hg-${view}`)?.focus();
+    document.querySelector<HTMLElement>(left ? '.hg-fe .ed textarea, #hg-raw' : `#hg-${view}`)?.focus();
   };
   return (
     <div className="findbar hg-ask" role="search">
@@ -418,21 +409,8 @@ function InputView({ s }: { s: HugeSession }) {
         </div>
       </div>
       <FormatEditView s={s} />
+      <AskBar s={s} left />
     </div>
-  );
-}
-
-/** The file bar's while the text is edited: where the caret is, and Done. */
-function FormatEditBar({ s }: { s: HugeSession }) {
-  const info = useHuge(s.ui, (u) => u.feInfo);
-  const t = useT();
-  return (
-    <span className="hg-gwhere">
-      <span className={`muted sm nowrap ${PRIVATE}`}>{info ? t('Ln {line}, Col {col}', { line: t.num(info.line), col: t.num(info.col) }) : t('Loading…')}</span>
-      <button type="button" className="btn sm primary" onClick={() => void s.exitFormatEdit()} data-tip={`${t('Done')}${t(' · ')}Esc`}>
-        {t('Done')}
-      </button>
-    </span>
   );
 }
 
@@ -650,6 +628,21 @@ function StatusPortal({ s, bar, portal }: { s: HugeSession; bar: HTMLElement | n
 
 // ── Root ────────────────────────────────────────────────────────────────────
 
+/** The status bar's caret is the text editor's while it's open (html[data-huge-edit]): the normal editor's after. */
+function CaretMarker({ s }: { s: HugeSession }) {
+  const editing = useHuge(s.ui, (u) => !!u.fe);
+  useLayoutEffect(() => {
+    if (!editing) return;
+    const was = store.get().cursor;
+    document.documentElement.dataset.hugeEdit = '';
+    return () => {
+      delete document.documentElement.dataset.hugeEdit;
+      store.set({ cursor: was });
+    };
+  }, [editing]);
+  return null;
+}
+
 function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | null) => void }) {
   const view = useHuge(s.ui, (u) => u.view);
   const t = useT();
@@ -717,6 +710,7 @@ export default function HugeTool({ portal }: { portal: Portal }) {
         <InputView s={s} />
       </section>
       <HugePane s={s} paneRef={paneRef} />
+      <CaretMarker s={s} />
       <StatusPortal s={s} bar={bar} portal={portal} />
     </>
   );

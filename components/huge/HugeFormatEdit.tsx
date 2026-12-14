@@ -1,12 +1,13 @@
 'use client';
 
 /*
- * The Format view's free-text editing (As written): a window of the document's lines (lib/huge/text-window.ts)
- * in the normal tool's editor (kit.Editor: the engine's own class, nothing imported), its keys, selection,
- * clipboard and screen reader as they are there, with its window options: lines numbered as the document's
- * (`lineBase`) and the big-document editor always (`alwaysBig`). Moved as the view nears its edge, the caret and
- * selection kept by byte; the document's error marked where it is in the window. What's typed goes to the core once
- * the frame is painted.
+ * The file's text edited (the left pane): a window of the document's lines (lib/huge/text-window.ts) in the normal
+ * tool's editor (kit.Editor: the engine's own class, nothing imported), its keys, selection, clipboard and screen
+ * reader as they are there, with its window options: lines numbered as the document's (`lineBase`), the whole
+ * file's height around them (`linesAbove`, `linesBelow`: its scroll bar is the file's) and the big-document editor
+ * always (`alwaysBig`). Read again where it's scrolled to (near its edge, or anywhere else), the caret and selection
+ * kept by byte; the document's error marked where it is in the window. What's typed goes to the core once the frame
+ * is painted.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PRIVATE } from '@/lib/analytics';
@@ -15,7 +16,7 @@ import { kit } from '@/lib/huge/kit';
 import { PASTE_MAX, TextWindow, type WindowRefusal } from '@/lib/huge/text-window';
 import type { HugeSession } from '@/lib/huge/session';
 import type { HugeStore, HugeUI } from '@/lib/huge/state';
-import type { Editor } from '@/lib/engine/editor';
+import { LH, type Editor } from '@/lib/engine/editor';
 
 function useHuge<T>(store: HugeStore, select: (s: HugeUI) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()));
@@ -23,14 +24,18 @@ function useHuge<T>(store: HugeStore, select: (s: HugeUI) => T): T {
 
 /** Lines from a window's edge at which it moves. */
 const MARGIN = 100;
+/** The caret rests this long (ms) before the value there is selected in the views. */
+const PICK_MS = 250;
+/** The editor's padding above its first row (editor.ts PAD_T; the lines view's PAD). */
+const PAD = 10;
 
 export default function FormatEditView({ s }: { s: HugeSession }) {
   const fe = useHuge(s.ui, (u) => u.fe);
   if (!fe) return null;
-  return <FormatEdit key={fe.id} s={s} at={fe.at} />;
+  return <FormatEdit key={fe.id} s={s} at={fe.at} top={fe.top} focus={!!fe.focus} />;
 }
 
-function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
+function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: number; focus: boolean }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | WindowRefusal>('loading');
@@ -39,7 +44,6 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
     let live = true;
     const el = box.current!;
     let ed: Editor | null = null;
-    let lh = 20;
     let moving = false;
     let frame = 0;
     const E = kit.Editor;
@@ -47,10 +51,22 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
       sent: () => s.formatTyped(),
       failed: (e) => {
         s.formatFailed(e);
-        void move(true);
+        settle(move(true));
       },
     });
     const end = () => s.src.state().docSize ?? s.src.size;
+    // (A read that fails once this is let go, the document closed meanwhile: nothing to say. Before: said.)
+    const settle = (p: Promise<unknown>) =>
+      void p.catch((e: unknown) => {
+        if (live) s.formatFailed(e);
+      });
+    /** The window's place in the file: its lines numbered as the file's, the file's other lines' height around it. */
+    const place = (e: Editor) => {
+      e.lineBase = e.linesAbove = tw.line;
+      e.linesBelow = Math.max(0, s.src.lineCount('raw') - tw.line - tw.lines);
+    };
+    /** The file's line at the top of the view. */
+    const topAbs = () => (ed ? Math.max(0, Math.floor((ed.sc.top - PAD) / LH)) : 0);
     // What's typed goes once the frame is painted: the keystroke is drawn first.
     const changed = () => {
       if (frame) return;
@@ -86,11 +102,21 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
       marked = p;
       ed.setDiagnostics(p >= 0 ? [{ p, cls: 'me' }] : []);
     };
+    // The value at the caret, selected in the views once it rests (as a click in the normal editor shows it there).
+    let picking = 0;
+    const pickSoon = () => {
+      clearTimeout(picking);
+      picking = window.setTimeout(() => {
+        if (!ed || !live || moving || !el.contains(document.activeElement)) return;
+        const b = tw.byteOf(ed.caret);
+        if (b >= 0) s.caretAt(b);
+      }, PICK_MS);
+    };
     const near = () => {
       if (!ed) return false;
-      const top = ed.topLine();
-      const rows = Math.ceil(ed.sc.height / lh);
-      return (top < MARGIN && tw.line > 0) || (top + rows > tw.lines - MARGIN && tw.end < end());
+      const top = topAbs();
+      const rows = Math.ceil(ed.sc.height / LH);
+      return (top < tw.line + MARGIN && tw.line > 0) || (top + rows > tw.line + tw.lines - MARGIN && tw.end < end());
     };
     /** The window read again around the view (`again`: from its own first line, after undo or a failure). */
     const move = async (again = false) => {
@@ -100,24 +126,26 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
         if (ed) tw.edited(ed.text, ed.caret);
         await tw.flush();
         const e = ed;
-        const topRel = e.topLine();
-        const offset = e.sc.top - topRel * lh;
-        const topAbs = tw.line + topRel;
         const [a, b] = e.selection;
         const ba = tw.byteOf(a);
         const bb = tw.byteOf(b);
         tw.broken = false;
-        const r = again ? await tw.load(tw.line, 0) : await tw.load(topAbs);
+        const r = again ? await tw.load(tw.line, 0) : await tw.load(topAbs());
         if (r !== true || !live || ed !== e) return;
-        e.lineBase = tw.line;
+        // (Where it's scrolled stays: the rows are where they were in the file's height.)
+        const keep = e.sc.top;
+        place(e);
         e.init(tw.view);
         e.takeOver();
         marked = -2;
-        e.sc.top = Math.max(0, (topAbs - tw.line) * lh + offset);
+        e.sc.top = keep;
         e.render(true);
         const oa = tw.offsetOf(ba);
         const ob = tw.offsetOf(bb);
+        // (The keys stay where they are: read again after an edit made in the tree, they're the tree's.)
+        const had = document.activeElement;
         if (oa >= 0) e.select(oa, ob >= 0 ? ob : oa, false);
+        if (had instanceof HTMLElement && had !== document.activeElement && !el.contains(had)) had.focus({ preventScroll: true });
         mark();
         info();
       } finally {
@@ -125,7 +153,7 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
       }
     };
     /** Byte `byte` in view, the caret there (the window read for it when it's outside). */
-    const goto = async (byte: number) => {
+    const goto = async (byte: number, focus = true) => {
       if (!ed) return;
       let off = tw.offsetOf(byte);
       if (off < 0) {
@@ -133,19 +161,21 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
         await tw.flush();
         const line = await s.src.lineOf('raw', byte);
         if ((await tw.load(line)) !== true || !live || !ed) return;
-        ed.lineBase = tw.line;
+        place(ed);
         ed.init(tw.view);
         ed.takeOver();
         marked = -2;
         off = tw.offsetOf(byte);
       }
+      const had = document.activeElement;
       ed.select(Math.max(0, off), Math.max(0, off), true);
-      ed.focus();
+      if (focus) ed.focus();
+      else if (had instanceof HTMLElement && had !== document.activeElement) had.focus({ preventScroll: true });
       mark();
       info();
     };
     const onScroll = () => {
-      if (!moving && near()) void move();
+      if (!moving && near()) settle(move());
     };
     // A paste is bounded: past it, said why (the window's editor would hold it, and the core's history keep it).
     const onPaste = (e: ClipboardEvent) => {
@@ -164,9 +194,10 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
       caretByte: () => (ed ? tw.byteOf(ed.caret) : -1),
       reload: () => move(true),
       goto,
+      top: () => ed?.sc.top ?? top ?? 0,
     });
     const stopState = s.src.onState(mark);
-    void (async () => {
+    settle((async () => {
       const line = await s.src.lineOf('raw', at);
       const r = await tw.load(line);
       if (!live) return;
@@ -175,32 +206,40 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
         change: changed,
         caret: () => {
           infoSoon();
-          if (!moving && near()) void move();
+          pickSoon();
+          if (!moving && near()) settle(move());
         },
         nav() {},
-        escape: () => void s.exitFormatEdit(),
+        // (Esc: the keys to the views, as from the normal editor's.)
+        escape: () => s.focusViews(),
         copyAll: () => void navigator.clipboard?.writeText(made.text).catch(() => undefined),
       });
-      made.lineBase = tw.line;
+      place(made);
       made.alwaysBig = true;
       made.init(tw.view);
       made.takeOver();
       ed = made;
-      lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
-      made.setCaret(Math.max(0, tw.offsetOf(at)));
-      made.focus();
+      // (Scrolled as the file as written was, when that's given; then to the caret, if it's out of view. Opened by
+      // itself, once the file is read: the keys stay where they are.)
+      if (top !== undefined) made.sc.top = top;
+      const off = Math.max(0, tw.offsetOf(at));
+      const had = document.activeElement;
+      made.select(off, off, true);
+      if (focus) made.focus();
+      else if (had instanceof HTMLElement && had !== document.activeElement) had.focus({ preventScroll: true });
       el.addEventListener('scroll', onScroll, { passive: true });
       el.addEventListener('paste', onPaste, true);
       setState('ready');
       mark();
       info();
-    })();
+    })());
     return () => {
       // (The newest key, typed since the last frame, still goes: the window sends what's left once let go.)
       if (ed && live) tw.edited(ed.text, ed.caret);
       live = false;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(later);
+      clearTimeout(picking);
       unbind();
       stopState();
       el.removeEventListener('scroll', onScroll);
@@ -209,7 +248,7 @@ function FormatEdit({ s, at }: { s: HugeSession; at: number }) {
       ed?.destroy();
       ed = null;
     };
-  }, [s, at]);
+  }, [s, at, top, focus]);
 
   const label =
     state === 'long'

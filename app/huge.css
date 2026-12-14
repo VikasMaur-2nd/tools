@@ -30,6 +30,7 @@ html[data-huge] .panes > .hg {
 }
 
 .hg-inbody {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -50,7 +51,7 @@ html[data-huge] .pane-view,
 html[data-huge] .watermark,
 html[data-huge] .starts,
 html[data-huge] .statusbar > .sb-l:not(.hg-sb),
-html[data-huge] .statusbar .cursor {
+html[data-huge]:not([data-huge-edit]) .statusbar .cursor {
   display: none;
 }
 

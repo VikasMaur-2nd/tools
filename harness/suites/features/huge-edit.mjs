@@ -379,7 +379,7 @@ test('huge edit: a key typed in the Format view right before another file is ope
   await openHuge(t, path);
   await editFormatAt(page, '"user 7"');
   const want = text.split('\n').findIndex((l) => l.includes('"user 7"')) + 1;
-  await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.hg-file')?.textContent ?? ''), want);
+  await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.statusbar .cursor')?.textContent ?? ''), want);
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
@@ -402,9 +402,8 @@ test('huge edit: a key typed in the Format view right before another file is ope
 });
 
 // REVIEW-2 #1: a kept session is offered before anything is edited, and never after: Restore would splice its edits
-// (made on the file as opened) into the new ones. #3: while the Format view's text is edited, edits from elsewhere
-// (the palette, the Restore banner) wait: the window holds the document's bytes as they were.
-test('huge edit: the Restore banner goes on the first edit; while the Format view is edited, Restore waits', async (t) => {
+// (made on the file as opened) into the new ones. The file's text open in the editor isn't an edit.
+test('huge edit: the Restore banner goes on the first edit, not when the text editor has the keys', async (t) => {
   const { page } = t;
   await t.open('/');
   await openHuge(t, path);
@@ -418,14 +417,11 @@ test('huge edit: the Restore banner goes on the first edit; while the Format vie
   t.assert(await until(page, () => /Restore 1 unsaved change from/.test(window.__vis('.hg-restore')?.textContent ?? ''), null, { timeout: 10_000 }), 'offered');
   t.check(/Editing first discards them/.test(await page.evaluate(() => window.__vis('.hg-restore')?.textContent ?? '')), 'and says what editing first does');
   if (process.env.HUGE_SHOTS) await page.screenshot({ path: join(process.env.HUGE_SHOTS, `r9-restore-${t.engine}.png`) });
-  // The Format view's text being edited: Restore says why it waits; the banner stays.
+  // The text editor with the keys, nothing typed: the banner stays.
   await editFormatAt(page, '"user 9"');
-  await page.locator('.hg-restore .btn.primary').click();
-  t.check(await toasted(page, /Leave text editing first/), 'Restore waits for text editing to end', await toasts(page));
+  await page.waitForTimeout(800);
   t.check(!!(await page.evaluate(() => window.__vis('.hg-restore'))), 'the banner stays');
-  t.check(!(await edited(page)), 'nothing restored');
-  await page.locator('.hg-file .btn.primary', { hasText: 'Done' }).click();
-  await until(page, () => !document.querySelector('.hg-fe'), null);
+  t.check(!(await edited(page)), 'nothing edited');
   // An edit of the user's own: the banner goes, the kept edit isn't spliced in.
   await selectPath(page, '$.users[7].name');
   await page.keyboard.press('Delete');
@@ -454,31 +450,34 @@ test('huge edit: the Restore banner goes on the first edit; while the Format vie
   t.check(/\{3\}/.test(await selRow(page)), 'not the earlier one', await selRow(page));
 });
 
-test('huge edit: while the Format view is edited, the palette\'s edits wait (its next keys land where they should)', async (t) => {
+test('huge edit: with the file\'s text in the editor, the palette\'s Delete removes the value at the caret; typing goes on', async (t) => {
   const { page } = t;
   await t.open('/');
   await openHuge(t, path);
   await editFormatAt(page, '"user 7"');
   // (The caret on the match's line before the keys.)
   const want = text.split('\n').findIndex((l) => l.includes('"user 7"')) + 1;
-  t.assert(await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.hg-file')?.textContent ?? ''), want), 'the caret at the match', await page.evaluate(() => window.__vis('.hg-file')?.textContent));
+  t.assert(await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.statusbar .cursor')?.textContent ?? ''), want), 'the caret at the match', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
+  // (The value at the caret is selected once it rests.)
+  await page.waitForTimeout(600);
   await page.keyboard.press(`${MOD}+k`);
   await until(page, () => !!document.querySelector('dialog.palette')?.open, null);
   await page.keyboard.type('Delete');
   await until(page, () => /Delete/.test(document.querySelector('dialog.palette [role=option][aria-selected=true]')?.textContent ?? ''), null);
   await page.keyboard.press('Enter');
-  t.check(await toasted(page, /Leave text editing first/), 'the palette\'s Delete says why it waits', await toasts(page));
-  t.check(!(await edited(page)), 'nothing deleted');
-  // Typing goes on where the caret is (the palette gives the keys back), at the right bytes.
+  t.check(await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null), 'the palette\'s Delete is made', await edited(page));
+  t.check(await until(page, () => { const v = document.querySelector('.hg-fe .ed textarea')?.value ?? ''; return v.includes('"id": 7,') && !v.includes('"user 7"'); }, null), 'the editor shows the value gone', (await feText(page)).match(/"id": 7,[^}]*/)?.[0]);
   t.check(await until(page, () => !!document.activeElement?.closest('.hg-fe'), null), 'the editor has the keys again');
+  // Typing goes on, at the right bytes.
+  await editFormatAt(page, '"user 8"');
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type(' X');
-  await page.keyboard.press('Escape');
-  await until(page, () => !document.querySelector('.hg-fe'), null);
-  await selectPath(page, '$.users[7].name');
-  t.check(/"user 7 X"/.test(await selRow(page)), 'typed where it was', await selRow(page));
+  await selectPath(page, '$.users[8].name');
+  t.check(await until(page, () => /"user 8 X"/.test(document.querySelector('#hg-tree #htv-sel')?.textContent ?? ''), null), 'typed where it was', await selRow(page));
+  await selectPath(page, '$.users[7]');
+  t.check(/\{2\}/.test(await selRow(page)), '$.users[7] without its name', await selRow(page));
   await selectPath(page, '$.users[2]');
   t.check(/\{3\}/.test(await selRow(page)), '$.users[2] still there', await selRow(page));
 });
@@ -517,7 +516,7 @@ test('huge edit: typed in the Format view after a byte that isn\'t UTF-8: writte
   await t.open('/');
   await openHuge(t, latin);
   await editFormatAt(page, 'Paris');
-  await until(page, () => /Ln 3,/.test(window.__vis('.hg-file')?.textContent ?? ''), null);
+  await until(page, () => /Ln 3,/.test(window.__vis('.statusbar .cursor')?.textContent ?? ''), null);
   // (The caret at the match: before "Paris".)
   await page.keyboard.press('Home');
   await page.keyboard.press('End');
@@ -548,7 +547,7 @@ test('huge edit: a broken file: Go to error, F2, the error\'s line in the editor
   await until(page, () => (document.querySelector('#hg-raw .hg-cur')?.textContent ?? '').includes('"id": 20 "name"'), null, { timeout: 10_000 });
   await page.locator('#hg-raw').focus();
   await page.keyboard.press('F2');
-  t.assert(await until(page, () => /Ln 22,/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 10_000 }), 'editing at the error\'s line', await page.evaluate(() => window.__vis('.hg-file')?.textContent));
+  t.assert(await until(page, () => /Ln 22,/.test(window.__vis('.statusbar .cursor')?.textContent ?? ''), null, { timeout: 10_000 }), 'editing at the error\'s line', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
   const shown = await page.evaluate(() => document.querySelector('.hg-fe textarea')?.value ?? '');
   t.check(/"id": 20 "name"/.test(await page.evaluate(() => [...document.querySelectorAll('.hg-fe .ed-body')].map((e) => e.textContent).join(''))) || shown.includes('"id": 20 "name"'), 'the error\'s line is in the editor');
   // The caret at the error: a comma before it fixes it.
@@ -580,10 +579,10 @@ test('huge edit: duplicate names: an edit inside the second of two members named
   await page.keyboard.type('99');
   await page.keyboard.press('Enter');
   await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
-  // (The file as written, on the left.)
+  // (The file as written, on the left: its editor's text once read.)
   const doc = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 300));
-    return document.querySelector('#hg-raw')?.textContent ?? '';
+    return document.querySelector('.hg-fe .ed textarea')?.value ?? document.querySelector('#hg-raw')?.textContent ?? '';
   });
   t.check(/"a": \{"x": 1\}.*"a": \{"x": 99\}/s.test(doc), 'the second a\'s x is 99, the first unchanged', doc.slice(0, 200));
 });
@@ -729,7 +728,7 @@ async function editFormatAt(page, needle) {
   await page.locator('#hg-format').focus();
   await page.keyboard.press('F2');
   // (Its keys once the editor has them.)
-  await until(page, () => !!document.activeElement?.closest('.hg-fe') && /Ln [\d,]+, Col/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 10_000 });
+  await until(page, () => !!document.activeElement?.closest('.hg-fe') && /Ln [\d,]+, Col/.test(window.__vis('.statusbar .cursor')?.textContent ?? ''), null, { timeout: 10_000 });
 }
 
 test('huge edit: the Format view\'s text edited in place: numbered as the file, typing one change, undo, the error marked', async (t) => {
@@ -741,7 +740,7 @@ test('huge edit: the Format view\'s text edited in place: numbered as the file, 
   const nums = await feGutter(page);
   const want = lineOf('"user 120"');
   t.check(nums.length > 0 && nums.includes(want) && Math.min(...nums) > 1, 'the gutter numbers the file\'s lines', `${want} in ${nums.slice(0, 3)}…`);
-  t.check(new RegExp(`Ln ${want.toLocaleString('en-US')}, Col`).test(await page.evaluate(() => window.__vis('.hg-file')?.textContent ?? '')), 'the caret at that line', await page.evaluate(() => window.__vis('.hg-file')?.textContent));
+  t.check(new RegExp(`Ln ${want.toLocaleString('en-US')}, Col`).test(await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent ?? '')), 'the caret at that line', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
   // Typing at the end of the name: one change (joined), the document has it.
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
@@ -773,9 +772,9 @@ test('huge edit: the Format view\'s text edited in place: numbered as the file, 
     (document.activeElement ?? document.querySelector('.hg-fe .ed textarea')).dispatchEvent(ev);
   });
   t.check(await until(page, () => [...document.querySelectorAll('.toast')].some((e) => /Paste up to 8\.0\sMB at a time here \(this is 9\.0\sMB\)/.test(e.textContent ?? '')), null), 'a paste over 8 MB: said why', await page.evaluate(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent)));
-  // Done (Esc): the views read the document again; the tree has the edit.
+  // Esc: the keys to the view, the editor still there; the views have read the edit in the pause.
   await page.keyboard.press('Escape');
-  t.check(await until(page, () => !document.querySelector('.hg-fe') && !!window.__vis('#hg-format'), null), 'Esc: back to the view');
+  t.check(await until(page, () => !!document.querySelector('.hg-fe') && !document.activeElement?.closest('.hg-fe') && !!document.activeElement?.closest('.hg'), null), 'Esc: the keys to the view');
   await selectPath(page, '$.users[120].name');
   // (The tree is read again after the edit: its rows are placeholders until their pages come, ~10–200 ms here,
   // longer on a CI runner, where a read at once got "" (run 42047884451, WebKit).)
@@ -844,7 +843,7 @@ test('huge edit: lines with bytes that aren\'t UTF-8 indented in the Format view
     await page.locator('.hg-file [role=menuitem]', { hasText: 'Open file' }).click();
     t.assert(await until(page, () => /latin\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 15_000 }), 'opened through its handle');
     await editFormatAt(page, 'caf');
-    await until(page, () => /Ln 2,/.test(window.__vis('.hg-file')?.textContent ?? ''), null);
+    await until(page, () => /Ln 2,/.test(window.__vis('.statusbar .cursor')?.textContent ?? ''), null);
     await page.keyboard.press('Home');
     await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('Shift+End');
@@ -895,7 +894,7 @@ test('huge edit: duplicate names: a value found with Find, deleted; a value inse
   await until(page, () => /Edited · 2 changes/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
   const doc = await page.evaluate(async () => {
     await new Promise((r) => setTimeout(r, 300));
-    return document.querySelector('#hg-raw')?.textContent ?? '';
+    return document.querySelector('.hg-fe .ed textarea')?.value ?? document.querySelector('#hg-raw')?.textContent ?? '';
   });
   t.check(/"a": \{"v": 1\}.*"a": \{\s*"n": 3\s*\}/s.test(doc), 'the first "a" as it was; the second has n, not v', doc.slice(0, 200));
 });
@@ -998,7 +997,7 @@ test('huge edit: "Discarded · Undo" clicked while the Format view is edited: th
   t.check(!!(await page.evaluate(() => document.querySelector('.hg-fe'))), 'still editing the text');
   await page.locator('.toast .toast-act', { hasText: 'Undo' }).click();
   t.check(await until(page, () => /Restore 2 unsaved changes from/.test(window.__vis('.hg-restore')?.textContent ?? '') && !window.__vis('.hg-edited'), null, { timeout: 10_000 }), 'Undo: offered again, the typed key gone', await toasts(page));
-  t.check(!(await page.evaluate(() => document.querySelector('.hg-fe'))), 'text editing left');
+  t.check(await until(page, () => !(document.querySelector('.hg-fe .ed textarea')?.value ?? 'Q').includes('Q'), null), 'the editor without the typed key');
   await page.locator('.hg-restore .btn.primary').click();
   t.check(await until(page, () => /Edited · 2 changes/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'restored: both changes', await edited(page));
   await selectPath(page, '$.users[5]');
