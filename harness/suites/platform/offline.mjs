@@ -10,6 +10,7 @@
 // on the cache, never on time.
 import { defaults } from '../../lib/api.mjs';
 import { readFileSync } from 'node:fs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 import {
   CACHE_NAME, POLL, WATCH_POSTS, cacheKeys, cachedText, closure, missingFromCache, opened, serveVariant, startProxy, swIdle, swVersion, test, unreachable, until, waitInCache,
 } from './_helpers.mjs';
@@ -149,7 +150,8 @@ async function firstVisit(t, proxy) {
   await swIdle(t.page, { posted: true, timeout: 90_000 });
 }
 
-test('fresh: after one visit, the shell, visited pages and lazy features work offline', async (t) => {
+// (A big broken file repaired in the editor: its limit raised, as the editor's own suites have it.)
+test('fresh: after one visit, the shell, visited pages and lazy features work offline', { editorMax: EDITOR_MAX }, async (t) => {
   const proxy = await startProxy({ A: t.base });
   try {
     const home = await closure(t.base);

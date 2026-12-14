@@ -5,6 +5,7 @@
 // are checks here).
 import { defaults, test } from '../../lib/api.mjs';
 import { loadText, setDoc, until } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
 defaults({ engines: 'all', width: 1280, height: 800, tags: ['ui'] });
 
@@ -282,7 +283,7 @@ for (const [what, make] of [
   ['a 300k-item array', () => Array.from({ length: 300_000 }, (_, i) => i * 1.5)],
   ['30k cards', () => Array.from({ length: 30_000 }, (_, id) => ({ id }))],
 ]) {
-  test(`graph export of ${what}: SVG refused with a reason, PNG works`, { timeout: 120_000 }, async (t) => {
+  test(`graph export of ${what}: SVG refused with a reason, PNG works`, { timeout: 120_000, editorMax: EDITOR_MAX }, async (t) => {
     const { page } = t;
     const text = JSON.stringify(make());
     await graph(t, () => loadText(page, 'big.json', text, { timeout: 60_000 }));
@@ -320,7 +321,8 @@ test('graph find: counts for a set of queries', async (t) => {
   await findCounts(t, FIND_WANT);
 });
 
-test('graph find on a document the worker parsed (a tape): the same counts', async (t) => {
+// (The editor's graph on a document it parses in a worker: the editor's limit raised, as its own suites have it.)
+test('graph find on a document the worker parsed (a tape): the same counts', { editorMax: EDITOR_MAX }, async (t) => {
   const { page } = t;
   // Over 2 MB, so a worker parses it and the graph is built from its tape. The padding matches no query.
   const doc = JSON.stringify([...findRecords(), ...Array.from({ length: 9000 }, () => ({ q: 'x'.repeat(200) }))]);

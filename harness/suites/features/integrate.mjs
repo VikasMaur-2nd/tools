@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { defaults, test } from '../../lib/api.mjs';
 import { MOD, enc, resetClip, serveHtml, TOAST_RECORDER, until, waitClip, waitToast } from './_helpers.mjs';
+import { EDITOR_MAX } from '../../lib/env.mjs';
 
 defaults({ engines: ['chromium'], width: 1280, height: 800, tags: ['integrate'] });
 
@@ -298,7 +299,7 @@ test('/integrate: snippets, the code language switch and logo downloads', async 
   t.check((await download).suggestedFilename() === 'tool-kumar-logo-black.png', 'logo: a click downloads the file');
 });
 
-test('share links too long to open: still copied, with a warning that says what opens them', { timeout: 240_000 }, async (t) => {
+test('share links too long to open: still copied, with a warning that says what opens them', { timeout: 240_000, editorMax: EDITOR_MAX }, async (t) => {
   const { page } = t;
   await t.context.addInitScript(TOAST_RECORDER);
   // Random base64 barely compresses, so the link is about as long as the JSON.
