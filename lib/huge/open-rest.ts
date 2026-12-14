@@ -69,7 +69,7 @@ async function open(host: HugeHost, file: File, source: InputSource, signal: Abo
   const meta = { name: file.name, source, forced, size: file.size, lastModified: file.lastModified, handle: await takeHandle(file), file, copy: !!closed };
   const session: HugeSession = new HugeSession(host, source_, meta, (portal): ReactNode => createElement(HugeTool, { key, portal }));
   if (closed) session.onClose(closed);
-  signal.addEventListener('abort', () => session.close(), { once: true });
+  signal.addEventListener('abort', () => session.aborted(), { once: true });
   // (Shown at once; its root comes as the index reads it.)
   void session.start();
   return session.hook;

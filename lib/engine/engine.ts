@@ -24,7 +24,7 @@ import { Doc, lf } from './doc';
 import { CONVERTED_NAME, MAX_DOCUMENT, editorLimit, formatOf, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
 import { PRIVATE, reportError, track } from '../analytics';
 import { noteLoad, watchPastes } from '../analytics/load';
-import { getDiffMenu, getEngine } from './instance';
+import { getDiffMenu, getEngine, takeHuge } from './instance';
 import type { InputSource } from '../analytics/events';
 import type { SnippetFormat } from '../badge';
 // (Links' code, lib/link.ts, loads when a link is opened or made: not part of the first load.)
@@ -511,6 +511,8 @@ export class Engine {
     els.file.addEventListener('change', this.onFile);
 
     store.set({ ready: true });
+    // A large file left open on this page, when the tool was left: back, as the editor's document is.
+    this.huge = takeHuge(this);
     // Tests and timing scripts wait for this instead of guessing when the tool answers input.
     performance.mark('tk:engine');
     watchPastes();
@@ -524,7 +526,8 @@ export class Engine {
   }
 
   destroy() {
-    this.huge?.close();
+    // (A large file stays open for the next engine on this page: Engine's constructor, takeHuge.)
+    this.huge?.leave();
     // (Saved below: the document still on its way is the one kept, see persist.)
     const pending = this.pendingNow();
     this.worker?.terminate();

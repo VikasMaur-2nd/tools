@@ -1359,3 +1359,26 @@ test('huge edit: Schema generates from the file, validates it, and an edit that 
   t.check(await until(page, () => !window.__vis('.pane-sch') && !document.documentElement.hasAttribute('data-huge-sch'), null), 'the column goes with the view');
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// Leaving the tool and coming back (Next.js keeps the page; the tool is made again): a large file stays open, its
+// edits with it, as the editor keeps its document; another page's tool doesn't show it.
+test('huge edit: a large file survives /privacy and Back, with its edits; other pages don\'t show it', async (t) => {
+  const { page } = t;
+  await t.open('/');
+  await openHuge(t, path);
+  await selectPath(page, '$.users[3].name');
+  await page.keyboard.press('Delete');
+  await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
+  await t.app.navigate(page, '/privacy');
+  t.check(await page.evaluate(() => !document.documentElement.hasAttribute('data-huge')), 'not shown on /privacy');
+  await page.evaluate(() => history.back());
+  await page.waitForURL((u) => new URL(u).pathname === '/', { timeout: 30_000 });
+  t.check(await until(page, () => document.documentElement.hasAttribute('data-huge') && /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? '') && /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 15_000 }), 'back: the file open, edited', await page.evaluate(() => window.__vis('.hg-sb')?.textContent));
+  await selectPath(page, '$.users[3]');
+  t.check(/\{2\}/.test(await selRow(page)), 'its edit kept ($.users[3] without its name)', await selRow(page));
+  // The tool's keys and views are its: Alt+2 is the tree.
+  await page.locator('#hg-tree').focus();
+  await page.keyboard.press('Alt+1');
+  t.check(await until(page, () => document.querySelector('.hg [role=tab][aria-selected=true]')?.textContent === 'Format', null), 'its keys work (Alt+1)');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

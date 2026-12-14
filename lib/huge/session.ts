@@ -10,6 +10,7 @@ import { formatPath, parsePath } from '../json/path';
 import { rt } from '../i18n/ui';
 import { reportError, track } from '../analytics';
 import { store } from '../engine/store';
+import { setHugeKeep } from '../engine/instance';
 import type { FormatJob } from './format.worker';
 import type { ConvertJob, Converted } from './convert.worker';
 import type { CodeView } from '../engine/codeview';
@@ -74,6 +75,8 @@ export interface HugeHook {
   find(): boolean;
   /** Another document replaces the huge one. */
   close(): void;
+  /** The tool is left (its engine destroyed, the page kept): the file stays open for the next engine there. */
+  leave(): void;
 }
 
 export interface HugeOpen {
@@ -221,12 +224,16 @@ export class HugeSession {
    * `viewer`: its UI (components/huge/HugeTool.tsx) as JsonTool renders it (the store holds it while the
    * session is open).
    */
+  /** The page it was opened on: it shows there only (Next.js keeps other pages, each with its own tool). */
+  private readonly path = location.pathname;
+
   constructor(
-    private readonly host: HugeHost,
+    private host: HugeHost,
     readonly src: HugeSource,
     readonly meta: HugeOpen,
-    private readonly viewer: (portal: Portal) => ReactNode,
+    viewer: (portal: Portal) => ReactNode,
   ) {
+    this.viewer = (portal) => (location.pathname === this.path ? viewer(portal) : null);
     const index = src.state();
     // (Starts in the view the tool shows, when huge mode has it.)
     const shown = store.get().settings.view;
@@ -284,6 +291,44 @@ export class HugeSession {
     this.stopState = src.onState(this.onState);
   }
 
+  /** Left open when the tool was left (leave): its first engine's load signal, aborted then, doesn't close it. */
+  private left = false;
+
+  /** The load it came from was stopped: another document replaces it (not the tool being left: see leave). */
+  aborted() {
+    if (!this.left) this.close();
+  }
+
+  /** Its UI as JsonTool renders it, on its own page only (see path). */
+  private readonly viewer: (portal: Portal) => ReactNode;
+
+  /**
+   * The tool left (Next.js keeps the page; the tool is made again when it is back, with another engine): the file
+   * stays open, and the next engine on its page takes it (rehost), as the editor keeps its document.
+   */
+  private leave() {
+    if (this.dead) return;
+    this.left = true;
+    setHugeKeep((e) => this.rehost(e as unknown as HugeHost));
+    // (Shown nowhere meanwhile: other pages' tools are their own.)
+    if (store.get().huge === this.viewer) store.set({ huge: null });
+  }
+
+  /** A new engine on this file's page: it's the host now, and gets the hook (null: another page, or closed). */
+  private rehost(host: HugeHost): HugeHook | null {
+    if (this.dead || location.pathname !== this.path) return null;
+    setHugeKeep(null);
+    this.left = false;
+    this.host = host;
+    store.set({ huge: this.viewer });
+    // (The Schema view open: the new engine's column and panel, on this document.)
+    if (this.ui.get().view === 'schema') {
+      host.hugeSchema(true);
+      void this.feedSchema();
+    }
+    return this.hook;
+  }
+
   /** Shows the file: huge mode takes the viewer and the keys. */
   async start() {
     if (current && current !== this) current.close();
@@ -330,11 +375,13 @@ export class HugeSession {
     view: (v) => !this.dead && (this.setView(v), true),
     find: () => !this.dead && (this.openFind(), true),
     close: () => this.close(),
+    leave: () => this.leave(),
   };
 
   /** Leaves huge mode (`back`: the user closed it, back to the editor). */
   close(back = false) {
     if (this.dead) return;
+    setHugeKeep(null);
     this.report(this.src.state().done ? 'done' : 'replaced');
     this.dead = true;
     this.find.stop();
