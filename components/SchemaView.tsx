@@ -60,10 +60,10 @@ const write = (k: string, v: string | null) => {
 
 /** The state shared by the schema editor and the panel (lib/schema/controller.ts), on this page. */
 const ctl = new SchemaController({
-  main: () => getEngine()?.ed ?? null,
-  docIsJson: () => store.get().input.format === 'json',
-  // (A huge file is no document this view checks.)
-  docId: () => (store.get().huge ? -1 : (getEngine()?.docId ?? -1)),
+  // (A huge file's: its text, read whole while this view shows it (Engine.hugeDoc), no editor's lines to tint.)
+  main: () => (store.get().huge ? hugeMain() : (getEngine()?.ed ?? null)),
+  docIsJson: () => !!store.get().huge || store.get().input.format === 'json',
+  docId: () => (store.get().huge ? (getEngine()?.hugeDoc?.id ?? -1) : (getEngine()?.docId ?? -1)),
   read,
   write,
   validator: () => new SchemaClient(),
@@ -83,7 +83,19 @@ const schemaEd = () => ctl.ed as Editor | null;
 /** This tool's results host (#view-schema), handed over by JsonTool: what keys move the focus to. */
 let resultsHost: HTMLElement | null = null;
 
+/** A huge file's text as the document's "editor" (no lines of its to tint: its editor holds a window). */
+function hugeMain() {
+  const doc = getEngine()?.hugeDoc;
+  return doc ? { text: doc.text, length: doc.text.length, setLineMarks() {} } : null;
+}
+
 function jumpDoc(loc: Loc | null, focus: boolean) {
+  const huge = store.get().huge ? getEngine()?.hugeDoc : null;
+  if (huge) {
+    if (!loc || !ctl.inDoc()) return false;
+    huge.jump(loc.p, focus);
+    return true;
+  }
   const ed = getEngine()?.ed;
   if (!loc || !ed || !ctl.inDoc()) return false;
   if (focus) ed.select(loc.p, loc.e, true);
@@ -172,7 +184,10 @@ async function generate() {
   // (The document now, and which one it is: a schema generated for it replaces nothing if either changes meanwhile.
   // Still being read, an edit's analysis on its way: once it is.)
   const asked = ctl.ask();
-  const doc = await readDoc(() => e.leftDoc());
+  // (A huge file's: its text, read whole while this view shows it.)
+  const huge = store.get().huge ? e.hugeDoc : null;
+  const docId = () => (store.get().huge ? (e.hugeDoc?.id ?? -1) : e.docId);
+  const doc = huge ? { text: huge.text, id: huge.id } : await readDoc(() => e.leftDoc());
   if (!ctl.still(asked) || getEngine() !== e) return;
   if (doc.text === null) return toast("Can't generate a schema: fix the document's JSON first", 'info');
   if (!doc.text.trim()) return toast('Add a JSON document first', 'info');
@@ -180,7 +195,7 @@ async function generate() {
   if (!r.root || r.error) return toast("Can't generate a schema: fix the document's JSON first", 'info');
   try {
     const { convert } = await import('@/lib/convert');
-    if (!ctl.still(asked) || e.docId !== doc.id) return;
+    if (!ctl.still(asked) || docId() !== doc.id) return;
     ctl.load(convert(r.root, 'json-schema', { rootName: 'Root' }) + '\n', null);
     toast('Generated a schema from the document. Review it, then edit the rules.', 'ok');
   } catch (e) {
@@ -687,8 +702,10 @@ const Panel = memo(function Panel() {
   // The document as it is now, with which one it is (then the engine tells of each new one: see SchemaPane). A huge
   // file opened is no document this view checks: what it shows is for the one before, until that comes back.
   useEffect(() => {
-    if (huge) return ctl.docEdited();
-    const doc = getEngine()?.leftDoc();
+    // (A huge file: its text once read, Engine.hugeDoc; huge mode tells of each new version through docWatch.)
+    const hd = huge ? getEngine()?.hugeDoc : null;
+    if (huge && !hd) return ctl.docEdited();
+    const doc = hd ?? getEngine()?.leftDoc();
     if (doc) ctl.setDoc(doc.text, doc.id);
   }, [huge]);
 

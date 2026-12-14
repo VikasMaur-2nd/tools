@@ -1334,3 +1334,28 @@ test('huge edit: Compare lists the differences with a pasted document; a jump sh
   t.check(await until(page, () => !document.querySelector('.hg-cmp') && !document.documentElement.hasAttribute('data-huge-cmp'), null), 'closed');
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// The Schema view, as on the normal path: its schema editor beside the file, its panel in the viewer; generated from
+// the document, valid; an edit that breaks a rule shows the error, and choosing it shows the file's line.
+test('huge edit: Schema generates from the file, validates it, and an edit that breaks a rule shows the error', async (t) => {
+  const { page } = t;
+  await t.open('/');
+  await openHuge(t, path);
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-schema]')?.click());
+  t.assert(await until(page, () => !!window.__vis('.pane-sch') && document.documentElement.hasAttribute('data-huge-sch'), null, { timeout: 20_000 }), 'the schema\'s column');
+  await page.locator('.pane-sch button, #hg-schema button', { hasText: /Generate/ }).first().click();
+  t.check(await until(page, () => /The document matches the schema/.test(window.__vis('#hg-schema')?.textContent ?? ''), null, { timeout: 15_000 }), 'generated, valid', await page.evaluate(() => window.__vis('#hg-schema')?.textContent?.slice(0, 80)));
+  // (Every user has its id, the schema says: one without.)
+  await selectPath(page, '$.users[7].id');
+  await page.keyboard.press('Delete');
+  await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-schema]')?.click());
+  t.check(await until(page, () => /\/users\/7/.test(window.__vis('#hg-schema')?.textContent ?? '') && /1 error/.test(window.__vis('#hg-schema')?.textContent ?? ''), null, { timeout: 15_000 }), 'the error, where', await page.evaluate(() => window.__vis('#hg-schema')?.textContent?.slice(0, 160)));
+  await page.locator('#hg-schema').getByText('/users/7').first().click();
+  const want = text.split('\n').findIndex((l) => l.includes('"id": 7,'));
+  t.check(await until(page, (n) => new RegExp(`^Ln ${n},`).test((window.__vis('.statusbar .cursor')?.textContent ?? '').replace(/(\d),(?=\d)/g, '$1')), want, { timeout: 10_000 }), 'the file\'s line of it', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
+  // Another view: the schema's column goes.
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-tree]')?.click());
+  t.check(await until(page, () => !window.__vis('.pane-sch') && !document.documentElement.hasAttribute('data-huge-sch'), null), 'the column goes with the view');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

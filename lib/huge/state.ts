@@ -3,11 +3,11 @@ import type { FindView } from './find';
 import type { ValueKind } from './edits';
 import type { IndexState, LineMode, Seg } from './source';
 
-export type HugeView = 'format' | 'tree' | 'table' | 'shape' | 'graph' | 'convert' | 'compare';
+export type HugeView = 'format' | 'tree' | 'table' | 'shape' | 'graph' | 'convert' | 'compare' | 'schema';
 
 /** The views' order (tabs, Alt+digits). */
-/** Huge mode's views in their tabs' order: the normal tool's (Alt+1 to Alt+6, Graph is Alt+4), then Shape (Alt+7). */
-export const HUGE_VIEWS: HugeView[] = ['format', 'tree', 'table', 'graph', 'convert', 'compare', 'shape'];
+/** Huge mode's views in their tabs' order: the normal tool's (Alt+1 to Alt+7, Graph is Alt+4), then Shape (Alt+8). */
+export const HUGE_VIEWS: HugeView[] = ['format', 'tree', 'table', 'graph', 'convert', 'compare', 'schema', 'shape'];
 
 /** What a "Go to" bar asks for. */
 export type Ask = { kind: 'line'; max: number; /** The file as written's lines (the left pane). */ input?: boolean } | { kind: 'index'; max: number; partial: boolean } | { kind: 'path' } | { kind: 'row'; max: number };

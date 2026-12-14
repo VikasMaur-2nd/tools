@@ -16,22 +16,35 @@ html[data-huge] .panes > .hg {
   grid-area: 1 / 3;
 }
 
-/* Compare: the file, the modified document, the splitter, the differences (as the normal path's four columns). */
-html[data-huge-cmp] .panes {
+/* Compare and Schema: the file, the modified document (or the schema), the splitter, the differences (or the
+   errors), as the normal path's four columns. */
+html[data-huge-cmp] .panes,
+html[data-huge-sch] .panes {
   grid-template-columns: minmax(0, calc(var(--split, 50%) / 2)) minmax(0, calc(var(--split, 50%) / 2)) 1px minmax(0, 1fr);
 }
 
-html[data-huge-cmp] .panes > .hg-cmp {
+html[data-huge-cmp] .panes > .hg-cmp,
+html[data-huge-sch] .panes > .pane-sch {
+  display: flex;
   grid-area: 1 / 2;
   border-left: 1px solid var(--line);
 }
 
-html[data-huge-cmp] .panes > .split {
+html[data-huge-cmp] .panes > .split,
+html[data-huge-sch] .panes > .split {
   grid-area: 1 / 3;
 }
 
-html[data-huge-cmp] .panes > .hg {
+html[data-huge-cmp] .panes > .hg,
+html[data-huge-sch] .panes > .hg {
   grid-area: 1 / 4;
+}
+
+.hg > .view > .hg-sch {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .hg-cmp > .ed {
@@ -53,19 +66,23 @@ html[data-huge-cmp] .panes > .hg {
   html[data-huge] .panes > .hg {
     grid-area: 3 / 1;
   }
-  html[data-huge-cmp] .panes {
+  html[data-huge-cmp] .panes,
+  html[data-huge-sch] .panes {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 1px minmax(0, 1fr);
   }
-  html[data-huge-cmp] .panes > .hg-cmp {
+  html[data-huge-cmp] .panes > .hg-cmp,
+  html[data-huge-sch] .panes > .pane-sch {
     grid-area: 2 / 1;
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  html[data-huge-cmp] .panes > .split {
+  html[data-huge-cmp] .panes > .split,
+  html[data-huge-sch] .panes > .split {
     grid-area: 3 / 1;
   }
-  html[data-huge-cmp] .panes > .hg {
+  html[data-huge-cmp] .panes > .hg,
+  html[data-huge-sch] .panes > .hg {
     grid-area: 4 / 1;
   }
 }

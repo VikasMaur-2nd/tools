@@ -1283,6 +1283,8 @@
   "app.hugeConvFile._context": "Large-file mode, Convert view: the last choice of the 'Convert to' picker (after the languages and data formats): whole-file commands (Pretty, Minify, CSV, Split…) written straight to a file.",
   "app.hugeConvMax": "Converting here works on files up to {max}: Write to a file converts any size",
   "app.hugeConvMax._context": "Large-file mode, Convert view, a file too big for a language or format shown in the view. {max} is a size such as 64 MB. \"Write to a file\" is the picker's choice (app.hugeConvFile).",
+  "app.hugeSchemaMax": "Validating works with documents up to {max}",
+  "app.hugeSchemaMax._context": "Large-file mode, Schema view: the file is bigger than JSON Schema validation reads. {max} is a size such as 64 MB.",
   "app.hugeIndexing": "Indexing",
   "app.hugeIndexing._context": "Accessible name of the progress bar while a large file is read through once (indexed).",
   "app.hugeAsWritten": "As written",

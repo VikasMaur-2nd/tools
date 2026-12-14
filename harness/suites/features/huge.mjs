@@ -435,11 +435,11 @@ test('huge mode: Find from the Graph re-centres it on a match, then on a path; t
   t.check(tab === 'Graph', 'and the Graph stays open', tab);
   await steps.step('Find $.path');
   await page.keyboard.press('Escape');
-  // Alt+7: Shape.
-  await page.keyboard.press('Alt+7');
-  t.check(await until(page, () => document.querySelector('.hg [role=tab][aria-selected=true]')?.textContent === 'Shape', null), 'Alt+7 opens Shape');
+  // Alt+8: Shape (after the normal tool's seven, Schema seventh).
+  await page.keyboard.press('Alt+8');
+  t.check(await until(page, () => document.querySelector('.hg [role=tab][aria-selected=true]')?.textContent === 'Shape', null), 'Alt+8 opens Shape');
   const tips = await page.evaluate(() => [...document.querySelectorAll('.hg [role=tab]')].map((b) => `${b.textContent}=${b.dataset.tip}`).join(' '));
-  t.check(tips === 'Format=Alt+1 Tree=Alt+2 Table=Alt+3 Graph=Alt+4 Convert=Alt+5 Compare=Alt+6 Shape=Alt+7', 'tabs numbered as the normal tool, Shape seventh', tips);
+  t.check(tips === 'Format=Alt+1 Tree=Alt+2 Table=Alt+3 Graph=Alt+4 Convert=Alt+5 Compare=Alt+6 Schema=Alt+7 Shape=Alt+8', 'tabs numbered as the normal tool, Shape eighth', tips);
   await steps.step('done');
   steps.check();
 });

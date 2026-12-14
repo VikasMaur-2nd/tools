@@ -208,6 +208,8 @@ export interface UIState {
   toast: Toast | null;
   /** Huge-file mode's viewer, while a file too big for the editor is open (lib/huge): JsonTool renders it, handing it react-dom's createPortal. */
   huge: ((portal: Portal) => ReactNode) | null;
+  /** Huge-file mode's place for the Schema view's results, while it shows them (JsonTool's SchemaColumn portals there). */
+  schemaHost: HTMLDivElement | null;
   /**
    * For the Schema view's editor (components/SchemaView.tsx): a page's sample schema, a schema to generate from the
    * document, or a link's schema (its file name, and its draft and Check formats: lib/link.ts).
@@ -264,6 +266,7 @@ const INITIAL: UIState = {
   dragging: false,
   toast: null,
   huge: null,
+  schemaHost: null,
   schemaIn: null,
 };
 

@@ -58,6 +58,10 @@ export interface HugeHost {
   readonly code: CodeView;
   /** Convert's target chosen here, kept as the normal tool's setting. */
   setConvertTarget(target: string): void;
+  /** The Schema view's document (this one's, while it shows: feedSchema), its watch, and its column and panel shown. */
+  hugeDoc: { id: number; text: string; jump(at: number, focus: boolean): void } | null;
+  readonly docWatch: ((doc: { text: string | null; id: number } | null) => void) | null;
+  hugeSchema(on: boolean, view?: Exclude<HugeView, 'shape' | 'schema'>): void;
 }
 
 /** What the engine asks of huge mode while it is open (once closed, it takes nothing: every answer is false). */
@@ -116,6 +120,9 @@ export interface FormatEditApi {
   /** Where the editor is scrolled (px: the file as written's rows are as tall, so it shows the same lines). */
   top(): number;
 }
+
+/** Ids of a huge document's versions for the Schema view (Engine.hugeDoc): apart from the engine's docIds. */
+const HUGE_DOC_ID = 1 << 30;
 
 /** Convert to a language or a format: documents up to this size (bytes; bigger: whole-file commands, streamed). */
 export const CONVERT_MAX = 64 * 1024 * 1024;
@@ -354,6 +361,9 @@ export class HugeSession {
       if (kept) host.toast(rt.n(e.steps, 'Your {n} unsaved change to {name} is kept: reopen it to restore it', 'Your {n} unsaved changes to {name} are kept: reopen it to restore them', { name: meta.name }), 'info', undefined, 8000);
       else host.toast(rt.n(e.steps, 'Your {n} unsaved change to {name} couldn’t be kept', 'Your {n} unsaved changes to {name} couldn’t be kept', { name: meta.name }), 'err', undefined, 10_000);
     })();
+    // (The Schema view's column and panel: the normal path's again, on its document.)
+    if (this.ui.get().view === 'schema') this.host.hugeSchema(false);
+    this.host.hugeDoc = null;
     this.tree?.destroy();
     this.lines?.destroy();
     this.input?.destroy();
@@ -703,6 +713,9 @@ export class HugeSession {
     this.ui.set({ view, ask: null });
     track('view_opened', { view, via: 'other' });
     if (view === 'convert') void this.runConvert();
+    // The Schema view: the normal path's column and panel, on this document's text (up to CONVERT_MAX).
+    if (view === 'schema') void this.feedSchema();
+    if (view === 'schema' || was === 'schema') this.host.hugeSchema(view === 'schema', view === 'shape' || view === 'schema' ? 'format' : view);
     // Find follows the view without searching again (its matches are places in the file, whatever the view):
     // the current one is shown in this view. Shape and Convert read the whole file themselves: a search still
     // running stops there rather than read alongside them.
@@ -1312,6 +1325,7 @@ export class HugeSession {
     if (text) await this.fe?.reload();
     // Convert's output was of the document before: converted again (when it shows).
     this.ui.set({ docVer: this.ui.get().docVer + 1 });
+    if (this.ui.get().view === 'schema') void this.feedSchema(true);
     if (this.ui.get().view === 'convert') void this.runConvert();
   }
 
@@ -1552,6 +1566,22 @@ export class HugeSession {
       this.failed(e);
       show({ error: 'The result is too large' });
     }
+  }
+
+  // ── Schema ────────────────────────────────────────────────────────────
+
+  /**
+   * The Schema view's document: this one's text (read whole: up to CONVERT_MAX) as the engine's hugeDoc, told to the
+   * view (`edited`: an edit made, the result shown is an older version's until this one is read).
+   */
+  private async feedSchema(edited = false) {
+    const host = this.host;
+    if (edited) host.docWatch?.(null);
+    const ver = this.ui.get().docVer;
+    const text = await this.compareText();
+    if (this.dead || ver !== this.ui.get().docVer || this.ui.get().view !== 'schema' || text === null) return;
+    host.hugeDoc = { id: HUGE_DOC_ID + ver, text, jump: (at, focus) => (focus ? void this.formatEdit(utf8Bytes(text, 0, at)) : this.compareJump(text, at)) };
+    host.docWatch?.({ text, id: host.hugeDoc.id });
   }
 
   // ── Compare ───────────────────────────────────────────────────────────
@@ -2071,7 +2101,7 @@ export class HugeSession {
     // Alt+digit: the views as numbered in the normal tool (Alt+4 is Graph), Shape seventh. On macOS not while typing (Option+digit types).
     const t = e.target as HTMLElement | null;
     const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || !!t?.isContentEditable;
-    if (e.altKey && !mod && !e.shiftKey && /^Digit[1-7]$/.test(e.code) && !(/Mac|iPhone|iPad/.test(navigator.platform) && typing)) {
+    if (e.altKey && !mod && !e.shiftKey && /^Digit[1-8]$/.test(e.code) && !(/Mac|iPhone|iPad/.test(navigator.platform) && typing)) {
       this.setView(HUGE_VIEWS[Number(e.code.slice(5)) - 1]);
       return true;
     }

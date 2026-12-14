@@ -391,9 +391,11 @@ test('round 5, finding 7: Generate waits for the document an edit is still being
   assert.equal(calls, 3);
   // Never read (a reader that never loads): as it is, after the tries.
   assert.deepEqual(await readDoc(() => ({ text: null, id: -1 }), 1, 3), { text: null, id: -1 });
-  // SchemaView's Generate goes through it, asking before it waits (a schema loaded meanwhile wins).
+  // SchemaView's Generate goes through it, asking before it waits (a schema loaded meanwhile wins); a huge file's
+  // text is read already (Engine.hugeDoc).
   const view = readFileSync('components/SchemaView.tsx', 'utf8');
-  assert.match(view, /const asked = ctl\.ask\(\);\n\s*const doc = await readDoc\(\(\) => e\.leftDoc\(\)\);/);
+  assert.match(view, /const asked = ctl\.ask\(\);\n[^]*?const doc = huge \? \{ text: huge\.text, id: huge\.id \} : await readDoc\(\(\) => e\.leftDoc\(\)\);/);
+  assert.ok(view.indexOf('const asked = ctl.ask();') < view.indexOf('await readDoc(() => e.leftDoc())'), 'asked before it waits');
 });
 
 test('share links: a link\'s schema is loaded with its name and options (defaults where it names none); share() gives them back', () => {

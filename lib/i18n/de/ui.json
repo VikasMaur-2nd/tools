@@ -1049,6 +1049,7 @@
   "app.hugeOpenInEditor": "Im Editor öffnen",
   "app.hugeConvFile": "In eine Datei schreiben (jede Größe)",
   "app.hugeConvMax": "Hier konvertieren geht bei Dateien bis {max}: „In eine Datei schreiben“ konvertiert jede Größe",
+  "app.hugeSchemaMax": "Validieren funktioniert mit Dokumenten bis {max}",
   "app.hugeIndexing": "Indizierung",
   "app.hugeAsWritten": "Wie geschrieben",
   "app.hugeAsWrittenTip": "Die Datei, wie sie geschrieben ist",

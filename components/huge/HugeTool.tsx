@@ -28,8 +28,8 @@ function useHuge<T>(store: HugeStore, select: (s: HugeUI) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()));
 }
 
-const LABELS: Record<HugeView, string> = { format: 'Format', tree: 'Tree', table: 'Table', graph: 'Graph', convert: 'Convert', compare: 'Compare', shape: 'Shape' };
-/** In the normal tool's order and numbers (Alt+1 to Alt+6), then Shape (Alt+7): see HUGE_VIEWS. */
+const LABELS: Record<HugeView, string> = { format: 'Format', tree: 'Tree', table: 'Table', graph: 'Graph', convert: 'Convert', compare: 'Compare', schema: 'Schema', shape: 'Shape' };
+/** In the normal tool's order and numbers (Alt+1 to Alt+7), then Shape (Alt+8): see HUGE_VIEWS. */
 const VIEWS = HUGE_VIEWS.map((id) => ({ id, label: LABELS[id] }));
 
 function IconBtn({ icon, label, onClick, on, tip }: { icon: IconName; label: string; onClick: () => void; on?: boolean; tip?: string }) {
@@ -706,6 +706,39 @@ function StatusPortal({ s, bar, portal }: { s: HugeSession; bar: HTMLElement | n
 
 // ── Root ────────────────────────────────────────────────────────────────────
 
+/**
+ * The Schema view's results: the normal path's panel (JsonTool's SchemaColumn portals it here, store.schemaHost), its
+ * schema editor in its column beside the file (html[data-huge-sch]: the four columns, as Compare's).
+ */
+function SchemaHost() {
+  const ref = useCallback((el: HTMLDivElement | null) => store.set({ schemaHost: el }), []);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.hugeSch = '';
+    return () => {
+      delete document.documentElement.dataset.hugeSch;
+      store.set({ schemaHost: null });
+    };
+  }, []);
+  return <div id="hg-schema" className="cmp-host hg-sch" ref={ref} tabIndex={-1} />;
+}
+
+/** The Schema view on a file bigger than it reads: said so, with Open in editor (up to 300 MB). */
+function SchemaTooBig({ s }: { s: HugeSession }) {
+  const t = useT();
+  return (
+    <div id="hg-schema" className="hg-notyet" tabIndex={-1}>
+      <Icon name="check" size={22} />
+      <b>{t('Validating works with documents up to {max}', { max: t.bytes(CONVERT_MAX) })}</b>
+      {s.fitsEditor && (
+        <button type="button" className="btn" onClick={() => s.openInEditor()}>
+          <Icon name="code" size={14} />
+          <span className="lbl">{t('Open in editor')}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Compare's modified document, in a column of its own while Compare shows (html[data-huge-cmp]: the four columns). */
 function CompareColumn({ s }: { s: HugeSession }) {
   const on = useHuge(s.ui, (u) => u.view === 'compare') && s.size <= CONVERT_MAX;
@@ -765,6 +798,7 @@ function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | 
         {view === 'convert' && <ConvertView s={s} />}
         {seen.has('graph') && <GraphView s={s} hidden={view !== 'graph'} />}
         {view === 'compare' && (s.size > CONVERT_MAX ? <NotYet s={s} /> : <CompareDiff s={s} />)}
+        {view === 'schema' && (s.size > CONVERT_MAX ? <SchemaTooBig s={s} /> : <SchemaHost />)}
         <EditBoxView s={s} />
         <EditMenu s={s} />
         <TextDialog s={s} />

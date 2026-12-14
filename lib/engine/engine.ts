@@ -1283,6 +1283,17 @@ export class Engine {
 
   /** The document was just loaded whole (file, paste, URL): no typing to wait out. */
   private loaded = false;
+  /**
+   * Huge-file mode's document for the Schema view while it shows it (its text, read whole, and which version: the
+   * view's docId), and how to show a place in it (UTF-16 offset in that text): lib/huge/session.ts.
+   */
+  hugeDoc: { id: number; text: string; jump(at: number, focus: boolean): void } | null = null;
+
+  /** Huge-file mode's Schema view opens (or closes, for `view`): this one's column and panel show (SchemaColumn). */
+  hugeSchema(on: boolean, view: View = 'format') {
+    if (on ? this.settings.view !== 'schema' : this.settings.view === 'schema') this.setSettings({ view: on ? 'schema' : view });
+  }
+
   /** The Schema view's watch on the document (components/SchemaView.tsx): null at each new document (newDoc), then the document read (leftDoc). */
   docWatch: ((doc: { text: string | null; id: number } | null) => void) | null = null;
   /** The document generation last read (analyze: see leftDoc). */
@@ -3170,8 +3181,8 @@ export class Engine {
   private viewSeq = 0;
 
   setView(view: View, ready?: () => void) {
-    // (Huge mode has no Schema view: a file too big for the editor isn't validated.)
-    if (view === 'schema' ? this.huge : this.huge?.view(view)) return;
+    // (Huge mode takes the view: its Schema view is this one's column and panel, shown by it: hugeSchema.)
+    if (this.huge?.view(view)) return;
     this.flushLoad();
     store.set({ menu: null });
     const viewSeq = ++this.viewSeq;

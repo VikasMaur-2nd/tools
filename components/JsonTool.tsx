@@ -937,9 +937,12 @@ const CompareView = dynamic(() => import('./CompareView'), {
 const SchemaView = dynamic(() => import('./SchemaView'), { ssr: false });
 function SchemaColumn({ host }: { host: React.RefObject<HTMLDivElement | null> }) {
   const on = useUI((s) => s.settings.view === 'schema');
+  // (Huge-file mode shows the results in its own viewer.)
+  const hugeHost = useUI((s) => s.schemaHost);
+  const at = hugeHost ? { current: hugeHost } : host;
   const [seen, setSeen] = useState(false);
   if (on && !seen) setSeen(true);
-  return seen ? <SchemaView hidden={!on} portal={createPortal} host={host} /> : null;
+  return seen ? <SchemaView hidden={!on} portal={createPortal} host={at} /> : null;
 }
 /**
  * Huge-file mode (a file too big for the editor, lib/huge): its own viewer, loaded with it only when one opens.

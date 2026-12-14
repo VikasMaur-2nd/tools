@@ -1113,6 +1113,7 @@
   "app.hugeOpenInEditor": "Открыть в редакторе",
   "app.hugeConvFile": "Записать в файл (любой размер)",
   "app.hugeConvMax": "Конвертация здесь работает с файлами до {max}: «Записать в файл» конвертирует файл любого размера",
+  "app.hugeSchemaMax": "Проверка работает с документами до {max}",
   "app.hugeIndexing": "Индексация",
   "app.hugeAsWritten": "Как есть",
   "app.hugeAsWrittenTip": "Файл в том виде, в каком он записан",

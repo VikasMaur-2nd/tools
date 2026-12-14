@@ -1017,6 +1017,7 @@
   "app.hugeOpenInEditor": "在编辑器中打开",
   "app.hugeConvFile": "写入文件（任意大小）",
   "app.hugeConvMax": "此处转换适用于不超过 {max} 的文件：“写入文件”可转换任意大小",
+  "app.hugeSchemaMax": "校验功能适用于 {max} 以内的文档",
   "app.hugeIndexing": "建立索引",
   "app.hugeAsWritten": "原样",
   "app.hugeAsWrittenTip": "按文件原样显示",
