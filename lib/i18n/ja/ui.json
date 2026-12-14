@@ -1031,7 +1031,6 @@
   "app.hugeGotoRowItem": "テーブルの行に移動…",
   "app.hugeGotoPathItem": "パスに移動…",
   "app.hugeSaveValue": "値をファイルとして保存",
-  "app.hugeCompareTitle": "比較できるのは300 MBまでのドキュメントです",
   "app.hugeCompareText": "このファイルの一部を比較するには、値をファイルとして保存し、別のタブで開いてください。",
   "app.hugeOpenTree": "ツリーを開く",
   "app.hugeIndexingStatus": "インデックス作成中 {done} / {size}",
@@ -1333,5 +1332,6 @@
   "toast.schemaNoDoc": "先にJSONドキュメントを追加してください",
   "toast.schemaDocBroken": "スキーマを生成できません。先にドキュメントのJSONを修正してください",
   "toast.schemaGenerated": "ドキュメントからスキーマを生成しました。内容を確認し、ルールを調整してください。",
-  "toast.schemaStale": "ドキュメントが変更されました。次の検証をお待ちください"
+  "toast.schemaStale": "ドキュメントが変更されました。次の検証をお待ちください",
+  "app.hugeCompareTitle": "比較できるのは{max}までのドキュメントです"
 }

@@ -15,6 +15,7 @@ import type { ConvertJob, Converted } from './convert.worker';
 import type { CodeView } from '../engine/codeview';
 import { targetInfo } from '../engine/targets';
 import { kit } from './kit';
+import { utf8Bytes } from './utf8';
 import { MAX_DOCUMENT } from '../engine/rules';
 import type { ReactNode } from 'react';
 import type { Portal } from './kit';
@@ -246,6 +247,9 @@ export class HugeSession {
       fe: null,
       feInfo: null,
       feReady: false,
+      docVer: 0,
+      cmpText: '',
+      cmpName: null,
       // (A file too big to convert here: Convert opens on the whole-file commands.)
       conv: { target: meta.size > CONVERT_MAX ? 'file' : store.get().settings.target || 'typescript', loading: false, error: null, note: null, too: false },
     });
@@ -409,7 +413,8 @@ export class HugeSession {
     if (!this.root) void this.readRoot();
     if (ended && !wasEnded) {
       this.report(st.error ? 'error' : st.cancelled ? 'cancelled' : 'done');
-      if (st.error && st.bytes < 1) this.host.toast(`${this.meta.name} isn't valid JSON`, 'err');
+      // (An empty document isn't an error: there's nothing in it yet, as in a new editor.)
+      if (st.error && st.bytes < 1 && (st.docSize ?? this.src.size) > 0) this.host.toast(`${this.meta.name} isn't valid JSON`, 'err');
     }
     // (The file's text being edited: the other views read the document again in a pause in typing; each key's
     // state would otherwise send them all to the worker, ahead of the next key.)
@@ -481,6 +486,11 @@ export class HugeSession {
   }
 
   // ── Views ──────────────────────────────────────────────────────────────
+
+  /** The document's size now (bytes: edits included). */
+  get size() {
+    return this.src.state().docSize ?? this.src.size;
+  }
 
   /** The indent unit the tool writes with (Settings). */
   get indent() {
@@ -973,6 +983,8 @@ export class HugeSession {
   /** The problem the status bar shows: the normal path's (once the file is read), else where reading stopped. */
   problem() {
     const st = this.src.state();
+    // (Empty: nothing to say yet, as the normal path's "Ready".)
+    if ((st.docSize ?? this.src.size) === 0) return null;
     const b = st.status;
     if (b && b.kind !== 'valid') return { kind: b.kind, msg: b.msg ?? '', at: b.at, line: b.line, col: b.col };
     if (b?.warnings && b.msg) return { kind: 'warning' as const, msg: b.msg, at: b.at, line: b.line, col: b.col };
@@ -1299,7 +1311,7 @@ export class HugeSession {
     // (The text editor's window holds the bytes from before an edit made elsewhere: read again. Not for its own typing.)
     if (text) await this.fe?.reload();
     // Convert's output was of the document before: converted again (when it shows).
-    this.docVer++;
+    this.ui.set({ docVer: this.ui.get().docVer + 1 });
     if (this.ui.get().view === 'convert') void this.runConvert();
   }
 
@@ -1509,7 +1521,7 @@ export class HugeSession {
     const size = st.docSize ?? this.src.size;
     const set = store.get().settings;
     const opts = { rootName: set.rootName, tsStyle: set.tsStyle, csharpLib: set.csharpLib, flat: set.flat };
-    const key = `${c.target}:${this.docVer}:${JSON.stringify(opts)}:${st.done}`;
+    const key = `${c.target}:${this.ui.get().docVer}:${JSON.stringify(opts)}:${st.done}`;
     if (key === this.convKey) return;
     this.convKey = key;
     const seq = ++this.convSeq;
@@ -1539,6 +1551,57 @@ export class HugeSession {
     } catch (e) {
       this.failed(e);
       show({ error: 'The result is too large' });
+    }
+  }
+
+  // ── Compare ───────────────────────────────────────────────────────────
+
+  /** Compare's modified document (typed, pasted or opened: `name`, the file it came from; undefined: unchanged). */
+  setCompareText(text: string, name?: string | null) {
+    if (this.dead) return;
+    const u = this.ui.get();
+    if (text !== u.cmpText || (name !== undefined && name !== u.cmpName)) this.ui.set({ cmpText: text, ...(name !== undefined && { cmpName: name }) });
+  }
+
+  /** The document's text for Compare (null: bigger than CONVERT_MAX), read once per version of it. */
+  compareText(): Promise<string | null> {
+    const ver = this.ui.get().docVer;
+    if (this.cmpLeft?.ver !== ver) {
+      const size = this.src.state().docSize ?? this.src.size;
+      this.cmpLeft = { ver, text: size > CONVERT_MAX ? Promise.resolve(null) : this.src.textAt(0, size, size + 8).then((r) => r.text, () => null) };
+    }
+    return this.cmpLeft.text;
+  }
+
+  /** A difference chosen in Compare's panel: the file's text there, at UTF-16 offset `at` of its `text`, in view. */
+  compareJump(text: string, at: number) {
+    const byte = utf8Bytes(text, 0, Math.min(at, text.length));
+    void this.showInput(byte);
+  }
+
+  /** The clipboard's text (null: none, or refused: said why). */
+  async readClipboard(): Promise<string | null> {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) return text;
+      this.host.toast('Your clipboard is empty', 'info');
+    } catch {
+      this.host.toast(rt('Press {mod}V to paste', { mod: /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+' }), 'info');
+    }
+    return null;
+  }
+
+  /** A file for Compare's modified document: its text, up to CONVERT_MAX (null: bigger, or unreadable: said why). */
+  async readCompareFile(f: File): Promise<string | null> {
+    if (f.size > CONVERT_MAX) {
+      this.host.toast(rt('Compare works with documents up to {max}', { max: rt.bytes(CONVERT_MAX) }), 'info');
+      return null;
+    }
+    try {
+      return await f.text();
+    } catch {
+      this.host.toast(`Couldn't read ${f.name}`, 'err');
+      return null;
     }
   }
 
@@ -1844,8 +1907,8 @@ export class HugeSession {
   private convOut = '';
   private convKey = '';
   private convSeq = 0;
-  /** Edits made to the document so far (Convert's output says which version it is of). */
-  private docVer = 0;
+  /** Compare's text of the document, and which version it is of. */
+  private cmpLeft: { ver: number; text: Promise<string | null> } | null = null;
   /** The text editor was left (or couldn't open): not opened again by itself (autoEdit) until asked. */
   private feOff = false;
   private typedTimer = 0;

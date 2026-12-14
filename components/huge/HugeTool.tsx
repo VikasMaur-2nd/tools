@@ -22,6 +22,7 @@ import ShapeView from './HugeShape';
 import { CloseConfirm, EditBoxView, EditButtons, EditMenu, RestoreBar, SaveAsk, TextDialog } from './HugeEdit';
 import FormatEditView from './HugeFormatEdit';
 import CommandsView from './HugeCommands';
+import { CompareDiff, CompareSide } from './HugeCompare';
 
 function useHuge<T>(store: HugeStore, select: (s: HugeUI) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(store.get()), () => select(store.get()));
@@ -542,7 +543,7 @@ function NotYet({ s }: { s: HugeSession }) {
   return (
     <div id="hg-compare" className="hg-notyet" tabIndex={-1}>
       <Icon name="diff" size={22} />
-      <b>{t('Compare works with documents up to 300 MB')}</b>
+      <b>{t('Compare works with documents up to {max}', { max: t.bytes(CONVERT_MAX) })}</b>
       <p>{t('To compare parts of this file, save a value as a file and open it in another tab.')}</p>
       <button type="button" className="btn" onClick={() => s.setView('tree')}>
         <Icon name="tree" size={14} />
@@ -647,6 +648,13 @@ function Status({ s }: { s: HugeSession }) {
       </span>
     );
   }
+  // (Empty, as a new editor: ready for a document.)
+  if (size === 0)
+    return (
+      <span className="st muted">
+        <span className="st-msg">{t('Ready')}</span>
+      </span>
+    );
   const p = s.problem();
   if (p && p.kind !== 'warning') {
     return (
@@ -698,6 +706,19 @@ function StatusPortal({ s, bar, portal }: { s: HugeSession; bar: HTMLElement | n
 
 // ── Root ────────────────────────────────────────────────────────────────────
 
+/** Compare's modified document, in a column of its own while Compare shows (html[data-huge-cmp]: the four columns). */
+function CompareColumn({ s }: { s: HugeSession }) {
+  const on = useHuge(s.ui, (u) => u.view === 'compare') && s.size <= CONVERT_MAX;
+  useLayoutEffect(() => {
+    if (!on) return;
+    document.documentElement.dataset.hugeCmp = '';
+    return () => {
+      delete document.documentElement.dataset.hugeCmp;
+    };
+  }, [on]);
+  return on ? <CompareSide s={s} /> : null;
+}
+
 /** The status bar's caret is the text editor's while it's open (html[data-huge-edit]): the normal editor's after. */
 function CaretMarker({ s }: { s: HugeSession }) {
   const editing = useHuge(s.ui, (u) => !!u.fe);
@@ -743,7 +764,7 @@ function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | 
         {seen.has('shape') && <ShapeView s={s} hidden={view !== 'shape'} />}
         {view === 'convert' && <ConvertView s={s} />}
         {seen.has('graph') && <GraphView s={s} hidden={view !== 'graph'} />}
-        {view === 'compare' && <NotYet s={s} />}
+        {view === 'compare' && (s.size > CONVERT_MAX ? <NotYet s={s} /> : <CompareDiff s={s} />)}
         <EditBoxView s={s} />
         <EditMenu s={s} />
         <TextDialog s={s} />
@@ -779,6 +800,7 @@ export default function HugeTool({ portal }: { portal: Portal }) {
         <Progress s={s} />
         <InputView s={s} />
       </section>
+      <CompareColumn s={s} />
       <HugePane s={s} paneRef={paneRef} />
       <CaretMarker s={s} />
       <StatusPortal s={s} bar={bar} portal={portal} />

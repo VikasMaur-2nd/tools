@@ -1063,7 +1063,6 @@
   "app.hugeGotoRowItem": "Zu Tabellenzeile springen…",
   "app.hugeGotoPathItem": "Zu Pfad springen…",
   "app.hugeSaveValue": "Wert als Datei speichern",
-  "app.hugeCompareTitle": "Vergleichen funktioniert mit Dokumenten bis 300 MB",
   "app.hugeCompareText": "Um Teile dieser Datei zu vergleichen, speichere einen Wert als Datei und öffne sie in einem anderen Tab.",
   "app.hugeOpenTree": "Baum öffnen",
   "app.hugeIndexingStatus": "Indizierung: {done} von {size}",
@@ -1378,5 +1377,6 @@
   "toast.schemaNoDoc": "Füge zuerst ein JSON-Dokument ein",
   "toast.schemaDocBroken": "Kein Schema möglich: Behebe zuerst den Fehler im JSON des Dokuments",
   "toast.schemaGenerated": "Schema aus dem Dokument generiert. Prüfe es und passe die Regeln an.",
-  "toast.schemaStale": "Das Dokument hat sich geändert: Warte auf die nächste Prüfung"
+  "toast.schemaStale": "Das Dokument hat sich geändert: Warte auf die nächste Prüfung",
+  "app.hugeCompareTitle": "Vergleichen funktioniert mit Dokumenten bis {max}"
 }

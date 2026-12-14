@@ -1298,3 +1298,39 @@ test('huge edit: Convert shows TypeScript and YAML as the normal path makes them
   t.check(await until(page, () => /Convert, straight to a file/.test(window.__vis('.hg .view')?.textContent ?? ''), null), 'the whole-file commands');
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// Compare, as on the normal path: the modified document in a column of its own, the differences in the viewer (its
+// panel); a difference chosen shows the file's line on the left; an edit of the file is compared again.
+test('huge edit: Compare lists the differences with a pasted document; a jump shows the line; an edit compares again', async (t) => {
+  const { page } = t;
+  await t.open('/');
+  await openHuge(t, path);
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-compare]')?.click());
+  t.assert(await until(page, () => !!document.querySelector('.hg-cmp .ed textarea') && document.documentElement.hasAttribute('data-huge-cmp'), null, { timeout: 10_000 }), 'the modified document\'s column');
+  const b = structuredClone(doc);
+  b.meta.version = 2;
+  b.users[150].name = 'changed';
+  await page.evaluate((x) => (navigator.clipboard.readText = async () => x), JSON.stringify(b, null, 2));
+  await page.locator('.hg-cmp [aria-label="Modified document options"]').click();
+  await page.locator('.hg-cmp [role=menuitem]', { hasText: 'Paste' }).click();
+  const panel = () => page.evaluate(() => window.__vis('#hg-compare')?.textContent ?? '');
+  t.check(await until(page, () => /0 added, 0 removed, 2 changed/.test(window.__vis('#hg-compare')?.textContent ?? ''), null, { timeout: 15_000 }), 'two changes', (await panel()).slice(-80));
+  // The change in users[150]: the file's text there, on the left.
+  await page.locator('#hg-compare', { hasText: '$.users[150].name' }).getByText('$.users[150].name').click();
+  const want = text.split('\n').findIndex((l) => l.includes('"user 150"')) + 1;
+  t.check(await until(page, (n) => new RegExp(`^Ln ${n},`).test((window.__vis('.statusbar .cursor')?.textContent ?? '').replace(/(\d),(?=\d)/g, '$1')), want, { timeout: 10_000 }), 'the file\'s line of it, on the left', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
+  // An edit of the file: compared again.
+  await selectPath(page, '$.meta.version');
+  await page.keyboard.press('F2');
+  await until(page, () => !!document.querySelector('.hg-box .hg-box-in'), null);
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-compare]')?.click());
+  t.check(await until(page, () => /0 added, 0 removed, 1 changed/.test(window.__vis('#hg-compare')?.textContent ?? ''), null, { timeout: 15_000 }), 'one change left after the edit', (await panel()).slice(-80));
+  // Close compare: the columns back.
+  await page.locator('.hg-cmp .btn.icon[aria-label="Close compare"]').click();
+  t.check(await until(page, () => !document.querySelector('.hg-cmp') && !document.documentElement.hasAttribute('data-huge-cmp'), null), 'closed');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

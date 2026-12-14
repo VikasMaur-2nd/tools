@@ -1031,7 +1031,6 @@
   "app.hugeGotoRowItem": "转到表格行…",
   "app.hugeGotoPathItem": "转到路径…",
   "app.hugeSaveValue": "将值另存为文件",
-  "app.hugeCompareTitle": "对比功能适用于 300 MB 以内的文档",
   "app.hugeCompareText": "要对比此文件的部分内容，请将某个值另存为文件，然后在另一个标签页中打开。",
   "app.hugeOpenTree": "打开树形视图",
   "app.hugeIndexingStatus": "正在建立索引 {done} / {size}",
@@ -1333,5 +1332,6 @@
   "toast.schemaNoDoc": "请先添加 JSON 文档",
   "toast.schemaDocBroken": "无法生成 schema：请先修正文档的 JSON",
   "toast.schemaGenerated": "已根据文档生成 schema。请检查后再调整规则。",
-  "toast.schemaStale": "文档已更改：请等待下一次校验"
+  "toast.schemaStale": "文档已更改：请等待下一次校验",
+  "app.hugeCompareTitle": "对比功能适用于 {max} 以内的文档"
 }

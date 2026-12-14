@@ -1311,8 +1311,6 @@
   "app.hugeGotoPathItem._context": "Menu item (Ctrl+G) in the Tree view.",
   "app.hugeSaveValue": "Save value as file",
   "app.hugeSaveValue._context": "Button and menu item: saves the selected value (any size) as a file.",
-  "app.hugeCompareTitle": "Compare works with documents up to 300 MB",
-  "app.hugeCompareTitle._context": "Large-file mode, Compare tab.",
   "app.hugeCompareText": "To compare parts of this file, save a value as a file and open it in another tab.",
   "app.hugeCompareText._context": "Large-file mode, Compare tab: explanation.",
   "app.hugeOpenTree": "Open the tree",
@@ -1923,5 +1921,7 @@
   "toast.schemaNoDoc._context": "Generating a schema needs a document in the main editor.",
   "toast.schemaDocBroken": "Can't generate a schema: fix the document's JSON first",
   "toast.schemaGenerated": "Generated a schema from the document. Review it, then edit the rules.",
-  "toast.schemaStale": "The document changed: wait for the next check"
+  "toast.schemaStale": "The document changed: wait for the next check",
+  "app.hugeCompareTitle": "Compare works with documents up to {max}",
+  "app.hugeCompareTitle._context": "Large-file mode, Compare: the file (or the modified document opened) is bigger than Compare takes. {max} is a size such as 64 MB."
 }

@@ -1095,7 +1095,6 @@
   "app.hugeGotoRowItem": "Ir para a linha da tabela…",
   "app.hugeGotoPathItem": "Ir para o caminho…",
   "app.hugeSaveValue": "Salvar valor como arquivo",
-  "app.hugeCompareTitle": "A comparação funciona com documentos de até 300 MB",
   "app.hugeCompareText": "Para comparar partes deste arquivo, salve um valor como arquivo e abra-o em outra guia.",
   "app.hugeOpenTree": "Abrir a árvore",
   "app.hugeIndexingStatus": "Indexando {done} de {size}",
@@ -1423,5 +1422,6 @@
   "toast.schemaNoDoc": "Adicione primeiro um documento JSON",
   "toast.schemaDocBroken": "Não é possível gerar um schema: corrija primeiro o JSON do documento",
   "toast.schemaGenerated": "Schema gerado a partir do documento. Revise-o e ajuste as regras.",
-  "toast.schemaStale": "O documento mudou: aguarde a próxima verificação"
+  "toast.schemaStale": "O documento mudou: aguarde a próxima verificação",
+  "app.hugeCompareTitle": "A comparação funciona com documentos de até {max}"
 }

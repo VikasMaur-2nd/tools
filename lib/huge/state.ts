@@ -16,6 +16,11 @@ export interface HugeUI {
   name: string;
   size: number;
   view: HugeView;
+  /** Edits made to the document so far (what was made of it, Convert's output or Compare's text, says which version). */
+  docVer: number;
+  /** Compare: the modified document (its text, and the file it came from). */
+  cmpText: string;
+  cmpName: string | null;
   /**
    * Convert: to a language or a format of the normal path's (`target`, its output in the view), or 'file' (whole-file
    * commands streamed to a file). `loading` while it converts; `error`: why there's no output; `too`: over CONVERT_MAX.

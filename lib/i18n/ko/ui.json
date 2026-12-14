@@ -1031,7 +1031,6 @@
   "app.hugeGotoRowItem": "행으로 이동…",
   "app.hugeGotoPathItem": "경로로 이동…",
   "app.hugeSaveValue": "값을 파일로 저장",
-  "app.hugeCompareTitle": "비교는 300MB까지의 문서에서 동작합니다",
   "app.hugeCompareText": "이 파일의 일부를 비교하려면 값을 파일로 저장한 뒤 다른 탭에서 여세요.",
   "app.hugeOpenTree": "트리 열기",
   "app.hugeIndexingStatus": "인덱싱 중 {done} / {size}",
@@ -1333,5 +1332,6 @@
   "toast.schemaNoDoc": "먼저 JSON 문서를 추가하세요",
   "toast.schemaDocBroken": "스키마를 생성할 수 없습니다: 먼저 문서의 JSON을 수정하세요",
   "toast.schemaGenerated": "문서에서 스키마를 생성했습니다. 검토한 뒤 규칙을 다듬으세요.",
-  "toast.schemaStale": "문서가 바뀌었습니다: 다음 검사를 기다리세요"
+  "toast.schemaStale": "문서가 바뀌었습니다: 다음 검사를 기다리세요",
+  "app.hugeCompareTitle": "비교는 {max}까지의 문서에서 동작합니다"
 }
