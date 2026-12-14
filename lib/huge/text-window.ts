@@ -42,15 +42,32 @@ export interface Change {
   ins: string;
 }
 
-/** What changed from `a` to `b`: [p, p + del) of `a` became `ins` (null: nothing did). Never between a pair's halves. */
-export function diffText(a: string, b: string): Change | null {
+/** Characters before the caret a change is looked for in first (see diffText's `caret`). */
+const NEAR = 256;
+
+/**
+ * What changed from `a` to `b`: [p, p + del) of `a` became `ins` (null: nothing did). Never between a pair's halves.
+ * `caret` (in `b`): where the change likely ends. The text before and after it is checked equal by the engine's own
+ * string compare first, and only the characters around the caret one at a time (a minified file's 5 MB line took
+ * 30 ms a key the other way); the answer is the same.
+ */
+export function diffText(a: string, b: string, caret?: number): Change | null {
   if (a === b) return null;
   const n = Math.min(a.length, b.length);
   let p = 0;
+  let s0 = 0;
+  if (caret !== undefined && n > 4 * NEAR && caret >= 0 && caret <= b.length) {
+    const tail = b.length - caret;
+    const head = Math.max(0, Math.min(caret - Math.max(0, b.length - a.length), a.length - tail) - NEAR);
+    if (tail <= a.length && a.slice(a.length - tail) === b.slice(caret) && a.slice(0, head) === b.slice(0, head)) {
+      p = head;
+      s0 = tail;
+    }
+  }
   while (p < n && a.charCodeAt(p) === b.charCodeAt(p)) p++;
   if (p > 0 && (a.charCodeAt(p - 1) & 0xfc00) === 0xd800) p--;
-  let s = 0;
   const most = n - p;
+  let s = Math.min(s0, most);
   while (s < most && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
   if (s > 0 && (a.charCodeAt(a.length - s) & 0xfc00) === 0xdc00) s--;
   return { p, del: a.length - p - s, ins: b.slice(p, b.length - s) };
@@ -300,7 +317,7 @@ export class TextWindow {
    * the change, to tell which of a run of U+FFFD units was deleted (slideTo).
    */
   edited(now: string, caret?: number) {
-    let d = diffText(this.now, now);
+    let d = diffText(this.now, now, caret);
     if (d && caret !== undefined) d = slideTo(this.now, d, caret);
     this.now = now;
     if (d) this.push(d);

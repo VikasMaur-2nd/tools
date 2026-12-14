@@ -47,6 +47,8 @@ const GROW_EVERY = 1000;
 export interface HugeHost {
   toast(msg: string, kind?: 'ok' | 'err' | 'info', action?: { label: string; run: () => void }, ms?: number): void;
   readonly indent: string;
+  /** Soft wrap: the setting (Alt+Z), for this one's editors and code views; told of changes by the hook's `wrap`. */
+  readonly wrap: boolean;
   openFile(): void;
   saveBlob(blob: Blob, name: string): void;
   /** Back to the editor (huge mode closed by the user). */
@@ -77,6 +79,8 @@ export interface HugeHook {
   close(): void;
   /** The tool is left (its engine destroyed, the page kept): the file stays open for the next engine there. */
   leave(): void;
+  /** Soft wrap turned on or off (Alt+Z, the menus). */
+  wrap(on: boolean): void;
 }
 
 export interface HugeOpen {
@@ -243,6 +247,7 @@ export class HugeSession {
       size: src.size,
       view,
       mode: 'pretty',
+      wrap: host.wrap,
       index,
       rate: 0,
       eta: null,
@@ -376,6 +381,11 @@ export class HugeSession {
     find: () => !this.dead && (this.openFind(), true),
     close: () => this.close(),
     leave: () => this.leave(),
+    wrap: (on) => {
+      if (this.dead) return;
+      this.ui.set({ wrap: on });
+      this.code?.setWrap(on);
+    },
   };
 
   /** Leaves huge mode (`back`: the user closed it, back to the editor). */
@@ -1561,6 +1571,7 @@ export class HugeSession {
   /** The Convert view's output (returns how to let it go). */
   mountConvert(el: HTMLElement) {
     const view = (this.code = new kit.CodeView(el));
+    view.setWrap(this.ui.get().wrap);
     this.convKey = '';
     void this.runConvert();
     return () => {
@@ -2167,13 +2178,9 @@ export class HugeSession {
     }
     if (this.editing && !typing && this.editKey(e, mod, k, t)) return true;
     // The editor's commands, as on the normal path: Format input (Shift+Alt+F, and Use formatted output: Ctrl+Enter,
-    // the output being the document pretty), Minify input (Ctrl+Shift+Enter). Wrap isn't here yet.
+    // the output being the document pretty), Minify input (Ctrl+Shift+Enter). Wrap (Alt+Z) is the engine's: HugeHook.wrap.
     if ((e.altKey && e.shiftKey && !mod && e.code === 'KeyF') || (mod && !e.altKey && e.key === 'Enter')) {
       void this.reformat(mod && e.shiftKey ? 'minify' : 'format');
-      return true;
-    }
-    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyZ') {
-      this.host.toast('Not available for files this large yet', 'info');
       return true;
     }
     return false;

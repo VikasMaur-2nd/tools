@@ -1355,8 +1355,6 @@
   "toast.hugeSelectToSave": "Select a value to save it as a file",
   "toast.hugeSelectToSave._context": "Large-file mode: save with nothing selected.",
   "toast.hugeClipboard": "Couldn't copy: your browser refused the clipboard",
-  "toast.hugeNotYet": "Not available for files this large yet",
-  "toast.hugeNotYet._context": "Large-file mode: a shortcut it doesn't have yet (Wrap, Alt+Z) was pressed.",
   "toast.hugeFormatOne": "Formatting in place works on one JSON value: Convert saves a formatted copy",
   "toast.hugeFormatOne._context": "Large-file mode: Format input or Minify input on a file of several values (JSON Lines). \"Convert\" is the view tab's name.",
   "toast.hugeFormatMax": "Formatting in place works on files up to {max}: Convert saves a formatted copy",

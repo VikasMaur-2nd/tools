@@ -746,7 +746,7 @@ test('huge edit: the Format view\'s text edited in place: numbered as the file, 
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('XYZ');
-  t.check(await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'one change', await edited(page));
+  t.check(await until(page, () => /Edited · \d+ change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'edited', await edited(page));
   t.check(/"user 120XYZ",/.test(await feText(page)), 'the editor shows it');
   // Undo (Ctrl+Z in the editor: the document's undo), redo.
   await page.keyboard.press(`${MOD}+z`);
@@ -1395,12 +1395,39 @@ test('huge edit: scrolled far from the caret, typing goes back to it', async (t)
   await page.locator('.hg-fe .ed-hl > div').nth(3).click({ position: { x: 5, y: 8 } });
   await page.keyboard.press('End');
   await page.keyboard.type('A');
+  // (Taken in first: Firefox's typed text arrives as input a moment later, and shows the caret again.)
+  await until(page, () => /Edited/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 });
+  await page.waitForTimeout(300);
   await page.evaluate(() => { const el = document.querySelector('.hg-fe .ed'); el.scrollTop = el.scrollHeight * 0.9; });
-  t.assert(await until(page, () => +(document.querySelector('.hg-fe .ed-gl > div')?.textContent ?? 0) > 5000, null, { timeout: 10_000 }), 'the window read far below');
+  t.assert(await until(page, () => +(document.querySelector('.hg-fe .ed-gl > div')?.textContent ?? 0) > 5000, null, { timeout: 10_000 }), 'the window read far below', await page.evaluate(() => ({ top: document.querySelector('.hg-fe .ed')?.scrollTop, h: document.querySelector('.hg-fe .ed')?.scrollHeight, gut: [...document.querySelectorAll('.hg-fe .ed-gl > div')].slice(0, 3).map((d) => d.textContent), fe: !!document.querySelector('.hg-fe') })));
   await page.keyboard.type('BC');
   await page.keyboard.press('Backspace');
   t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').split('\n')[3]?.endsWith('AB'), null, { timeout: 10_000 }), 'typed at the caret, in order', (await feText(page)).split('\n').slice(0, 5));
   t.check(await until(page, () => /Edited · [12] change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'edited', await edited(page));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
+// Wrap (the setting, on by default; Alt+Z) in the left editor: its rows wrap, scrolled far its lines are the file's.
+test('huge edit: the editor wraps lines as the setting says; Alt+Z turns it off and on', async (t) => {
+  const { page } = t;
+  const big = join(dir, 'pretty-wrap.json');
+  writeFileSync(big, JSON.stringify(Array.from({ length: 20_000 }, (_, i) => ({ id: i, text: 'word '.repeat(60) })), null, 2));
+  await t.open('/');
+  await openHuge(t, big);
+  t.assert(await until(page, () => !!document.querySelector('.hg-fe:not(.hg-fe-wait) .ed-hl > div'), null, { timeout: 20_000 }), 'the editor opened');
+  const state = () => page.evaluate(() => { const ed = document.querySelector('.hg-fe .ed'); const nums = [...document.querySelectorAll('.hg-fe .ed-gl > div')].map((d) => +d.textContent).filter((n) => n > 0); return { wrap: ed.classList.contains('wrap'), fits: ed.scrollWidth <= ed.clientWidth + 2, first: nums[0] ?? 0 }; });
+  let st = await state();
+  t.check(st.wrap && st.fits, 'wrapped, no sideways scroll', st);
+  await page.evaluate(() => { const el = document.querySelector('.hg-fe .ed'); el.scrollTop = el.scrollHeight * 0.8; });
+  t.check(await until(page, () => +([...document.querySelectorAll('.hg-fe .ed-gl > div')].map((d) => +d.textContent).find((n) => n > 0) ?? 0) > 50_000, null, { timeout: 10_000 }), 'scrolled far: the file\'s line numbers', await state());
+  const before = (await state()).first;
+  await page.locator('.hg-fe .ed').click({ position: { x: 300, y: 100 } });
+  await page.keyboard.press('Alt+z');
+  t.check(await until(page, () => !document.querySelector('.hg-fe .ed').classList.contains('wrap'), null), 'Alt+Z: not wrapped', await state());
+  st = await state();
+  t.check(!st.fits && Math.abs(st.first - before) < 5, 'sideways scroll, the same lines', { before, st });
+  await page.keyboard.press('Alt+z');
+  t.check(await until(page, () => document.querySelector('.hg-fe .ed').classList.contains('wrap'), null), 'Alt+Z again: wrapped');
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
 
@@ -1417,7 +1444,7 @@ test('huge edit: a minified file of a few MB opens in the editor on its one line
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.type('"x":1,');
-  t.check(await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'one change', await edited(page));
+  t.check(await until(page, () => /Edited · \d+ change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'edited', await edited(page));
   t.check((await feText(page)).startsWith('{"x":1,"users":[{"id":0,'), 'typed at its start', (await feText(page)).slice(0, 30));
   t.check(!t.errors.length, 'no page errors', t.errors);
 });

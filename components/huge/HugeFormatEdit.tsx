@@ -39,6 +39,10 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'ready'>('loading');
+  const edRef = useRef<Editor | null>(null);
+  const wrap = useHuge(s.ui, (u) => u.wrap);
+  // (Wrap turned on or off: the editor keeps its top line.)
+  useEffect(() => edRef.current?.setWrap(wrap), [wrap]);
 
   useEffect(() => {
     let live = true;
@@ -65,8 +69,19 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       e.lineBase = e.linesAbove = tw.line;
       e.linesBelow = Math.max(0, s.src.lineCount('raw') - tw.line - tw.lines);
     };
+    // The file's height: its lines above the window and below it a row each, the window's as they're shown (wrapped,
+    // a line can be many rows).
+    /** Where the file's line `n` starts in the editor's height (px). */
+    const yOfAbs = (e: Editor, n: number) => (n < tw.line ? PAD + n * LH : n < tw.line + tw.lines ? e.lineTop(n - tw.line) : PAD + tw.line * LH + e.windowHeight() + (n - tw.line - tw.lines) * LH);
     /** The file's line at the top of the view. */
-    const topAbs = () => (ed ? Math.max(0, Math.floor((ed.sc.top - PAD) / LH)) : 0);
+    const topAbs = () => {
+      if (!ed) return 0;
+      const y = ed.sc.top;
+      const a = PAD + tw.line * LH;
+      if (y < a) return Math.max(0, Math.floor((y - PAD) / LH));
+      const b = a + ed.windowHeight();
+      return y < b ? tw.line + ed.topLine() : tw.line + tw.lines + Math.floor((y - b) / LH);
+    };
     // What's typed goes once the frame is painted: the keystroke is drawn first.
     const changed = () => {
       if (frame) return;
@@ -171,19 +186,20 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
           const bb = lost >= 0 ? lost : tw.byteOf(b);
           tw.broken = false;
           const top = topAbs();
+          // (How far into its line the view is: a wrapped line's rows.)
+          const into = e.sc.top - yOfAbs(e, top);
           const r = again ? await tw.load(tw.line, 0) : await tw.load(top);
           if (!live || ed !== e) return;
           // (The text there can't be held now, after an undo that made the file one long line again, say: the file
           // as written instead; the editor's window would be stale.)
           if (r !== true) return s.editRefused(r);
           readFor = top;
-          // (Where it's scrolled stays: the rows are where they were in the file's height.)
-          const keep = e.sc.top;
+          // (Where it's scrolled stays: the same line at the top.)
           place(e);
           e.init(tw.view);
           e.takeOver();
           marked = -2;
-          e.sc.top = keep;
+          e.sc.top = yOfAbs(e, top) + into;
           e.render(true);
           const oa = tw.offsetOf(ba);
           const ob = tw.offsetOf(bb);
@@ -278,7 +294,8 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       caretByte: () => (lost >= 0 ? lost : ed ? tw.byteOf(ed.caret) : -1),
       reload: () => move(true),
       goto,
-      top: () => ed?.sc.top ?? top ?? 0,
+      // (As the file as written has it: a row a line.)
+      top: () => (ed ? PAD + topAbs() * LH : (top ?? 0)),
     });
     const stopState = s.src.onState(mark);
     settle((async () => {
@@ -300,12 +317,17 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       });
       place(made);
       made.alwaysBig = true;
+      made.setWrap(s.ui.get().wrap);
       made.init(tw.view);
       made.takeOver();
       ed = made;
+      edRef.current = made;
       // (Scrolled as the file as written was, when that's given; then to the caret, if it's out of view. Opened by
       // itself, once the file is read: the keys stay where they are.)
-      if (top !== undefined) made.sc.top = top;
+      if (top !== undefined) {
+        const n = Math.max(0, Math.floor((top - PAD) / LH));
+        made.sc.top = yOfAbs(made, n) + Math.max(0, top - PAD - n * LH);
+      }
       const off = Math.max(0, tw.offsetOf(at));
       const had = document.activeElement;
       made.select(off, off, true);
@@ -338,6 +360,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       tw.destroy();
       ed?.destroy();
       ed = null;
+      edRef.current = null;
       s.formatReady(false);
     };
   }, [s, at, top, focus]);

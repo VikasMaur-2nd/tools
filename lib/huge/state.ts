@@ -28,6 +28,8 @@ export interface HugeUI {
   conv: { target: string; loading: boolean; error: string | null; note: string | null; too: boolean };
   /** The Format view: pretty or as written. */
   mode: LineMode;
+  /** Soft wrap in the editors and code views (the setting: HugeHost.wrap). */
+  wrap: boolean;
   index: IndexState;
   /** Indexing: bytes per second, and the seconds left (null: not known yet). */
   rate: number;

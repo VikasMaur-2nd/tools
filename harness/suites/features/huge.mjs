@@ -166,7 +166,7 @@ test('huge mode: Find streams matches, steps through them, and $.path goes to a 
   await page.keyboard.press(`${MOD}+f`);
   await page.locator('.hg .findbar input').fill('u777@');
   t.check(await until(page, () => /u777@/.test(document.querySelector('#hg-format .hg-cur')?.textContent ?? ''), null), 'the Format view goes to the line', await page.evaluate(() => document.querySelector('#hg-format .hg-cur')?.textContent));
-  t.check(await page.evaluate(() => !!document.querySelector('#hg-format .hg-cur .cv-hit.cur')), 'the match is marked');
+  t.check(await until(page, () => !!document.querySelector('#hg-format .hg-cur .cv-hit.cur'), null), 'the match is marked');
 });
 
 test('huge mode: Table pages an array of records; Go to row', async (t) => {

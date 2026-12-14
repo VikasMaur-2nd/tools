@@ -44,6 +44,7 @@ export function CompareSide({ s }: { s: HugeSession }) {
       escape: () => s.focusViews(),
       copyAll: () => void navigator.clipboard?.writeText(made.text).catch(() => undefined),
     });
+    made.setWrap(s.ui.get().wrap);
     made.init(s.ui.get().cmpText);
     ed.current = made;
     return () => {
@@ -54,6 +55,8 @@ export function CompareSide({ s }: { s: HugeSession }) {
       made.destroy();
     };
   }, [s]);
+  const wrap = useHuge(s.ui, (u) => u.wrap);
+  useEffect(() => ed.current?.setWrap(wrap), [wrap]);
   const put = (text: string, from: string | null) => {
     const e = ed.current;
     if (!e) return;

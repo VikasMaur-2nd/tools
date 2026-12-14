@@ -1186,6 +1186,16 @@ export class Editor {
     return lo;
   }
 
+  /** The window's own height (px): its rows as shown, wrapped or folded (huge mode places it in the file's height). */
+  windowHeight() {
+    return this.vrows * LH;
+  }
+
+  /** Where model line `ln`'s first row starts (px from the top of the scrolled content). */
+  lineTop(ln: number) {
+    return this.padT + this.yOf(this.rowOf(ln)) * LH;
+  }
+
   /** Model line at the top of the view. */
   topLine() {
     return this.lineAt(this.kAt(Math.floor((this.sc.top - this.padT) / LH)));
@@ -1856,7 +1866,7 @@ export class Editor {
       const cls = this.gutClass(ln);
       const open = cls ? `<div class="${cls}">` : '<div>';
       const f = this.close[ln] >= 0 ? `<b class="ed-f${this.folded.has(ln) ? ' c' : ''}" data-f="${ln}"></b>` : '';
-      for (let r = Math.max(r0, y); r < Math.min(r1, y + rows); r++) gut.push(r === y ? `${open}${ln + 1}${f}</div>` : `${open}</div>`);
+      for (let r = Math.max(r0, y); r < Math.min(r1, y + rows); r++) gut.push(r === y ? `${open}${ln + 1 + this.lineBase}${f}</div>` : `${open}</div>`);
     }
     this.draw(html, gut, offs);
     this.hlY = (Math.max(0, top) + this.linesAbove) * LH;

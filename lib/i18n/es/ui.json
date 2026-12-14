@@ -1119,7 +1119,6 @@
   "toast.hugeSelectFirst": "Selecciona primero un valor",
   "toast.hugeSelectToSave": "Selecciona un valor para guardarlo como archivo",
   "toast.hugeClipboard": "No se pudo copiar: el navegador denegó el acceso al portapapeles",
-  "toast.hugeNotYet": "Aún no está disponible para archivos tan grandes",
   "toast.hugeFormatOne": "Formatear en el sitio solo funciona con un único valor JSON: Convertir guarda una copia formateada",
   "toast.hugeFormatMax": "Formatear en el sitio funciona con archivos de hasta {max}: Convertir guarda una copia formateada",
   "toast.hugeLongFormat": "Esta línea es demasiado larga para editarla aquí: formatea el archivo para editarlo como texto, o edita sus valores desde el árbol",

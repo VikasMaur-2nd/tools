@@ -590,6 +590,11 @@ export class Engine {
     return INDENTS[this.settings.indent];
   }
 
+  /** Soft wrap (the setting), for huge mode's editors and code views. */
+  get wrap() {
+    return this.settings.wrap;
+  }
+
   // ── Pipeline ───────────────────────────────────────────────────────────
 
   private onChange = (kind: ChangeKind) => {
@@ -4357,6 +4362,7 @@ export class Engine {
     this.ed2.setWrap(on);
     this.fmt.setWrap(on);
     this.code.setWrap(on);
+    this.huge?.wrap(on);
   }
 
   toggleAutoFormat() {

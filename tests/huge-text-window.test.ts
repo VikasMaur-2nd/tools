@@ -407,3 +407,19 @@ test('REVIEW-3 C7: a window let go with keys held (the document read again) stop
   await sleep(1000);
   assert.equal(asked, before, 'no more polling');
 });
+
+test('diffText with a caret hint answers as without it (right, wrong and far carets)', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  const pick = '{}[]",:ab 1\n😀é'.split('');
+  const text = (n: number) => Array.from({ length: n }, () => pick[Math.floor(rnd() * pick.length)]).join('');
+  for (let i = 0; i < 2000; i++) {
+    const a = text(1500 + Math.floor(rnd() * 3000));
+    const p = Math.floor(rnd() * a.length);
+    const del = Math.floor(rnd() * 20 * (rnd() < 0.5 ? 1 : 0));
+    const ins = rnd() < 0.3 ? '' : text(1 + Math.floor(rnd() * 10));
+    const b = a.slice(0, p) + ins + a.slice(p + del);
+    const right = p + ins.length;
+    for (const caret of [right, right + 1, right - 3, Math.floor(rnd() * b.length), 0, b.length]) assert.deepEqual(diffText(a, b, caret), diffText(a, b), `case ${i}, caret ${caret}`);
+  }
+});
