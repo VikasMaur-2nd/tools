@@ -1210,3 +1210,29 @@ test('huge edit: Undo on "Discarded" clicked while saving in place: said plainly
     await t.cleanup?.();
   }
 });
+
+// Format input and Minify input, as on the normal path: the whole file re-indented in place, one undo step each; the
+// text editor on the left reads its window again.
+test('huge edit: Format input re-indents a minified file in place, Minify input puts it on one line, each one undo step', async (t) => {
+  const { page } = t;
+  const min = join(dir, 'min-format.json');
+  writeFileSync(min, JSON.stringify(doc));
+  await t.open('/');
+  await openHuge(t, min);
+  t.assert(await until(page, () => !!document.querySelector('.hg-fe:not(.hg-fe-wait) .ed textarea'), null, { timeout: 15_000 }), 'the editor, once read');
+  await page.locator('.hg-fe .ed textarea').focus();
+  await page.keyboard.press('Shift+Alt+F');
+  t.check(await toasted(page, /Formatted input/), 'said formatted', await toasts(page));
+  t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').startsWith('{\n  "meta": {\n    "version": 1\n  },'), null, { timeout: 10_000 }), 'the editor has it indented', (await feText(page)).slice(0, 40));
+  t.check(await until(page, () => /[\d,]+ lines/.test(window.__vis('.hg-sb')?.textContent ?? '') && !/^1 line/.test(window.__vis('.hg-sb .stats')?.textContent ?? ''), null), 'many lines now', await page.evaluate(() => window.__vis('.hg-sb')?.textContent));
+  t.check(/Edited · 1 change/.test(await edited(page)), 'one change', await edited(page));
+  // Minify input (Ctrl+Shift+Enter in the editor): one line again.
+  await page.locator('.hg-fe .ed textarea').focus();
+  await page.keyboard.press(`${MOD}+Shift+Enter`);
+  t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').startsWith('{"meta":{"version":1},"users":[{"id":0,'), null, { timeout: 10_000 }), 'minified', (await feText(page)).slice(0, 40));
+  t.check(await until(page, () => /Edited · 2 changes/.test(window.__vis('.hg-edited')?.textContent ?? ''), null), 'a second change', await edited(page));
+  // Undo: indented again.
+  await page.keyboard.press(`${MOD}+z`);
+  t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').startsWith('{\n  "meta"'), null, { timeout: 10_000 }), 'undone: indented again', (await feText(page)).slice(0, 40));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

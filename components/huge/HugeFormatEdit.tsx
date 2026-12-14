@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PRIVATE } from '@/lib/analytics';
 import { useT } from '@/lib/i18n/react';
 import { kit } from '@/lib/huge/kit';
-import { PASTE_MAX, TextWindow, type WindowRefusal } from '@/lib/huge/text-window';
+import { PASTE_MAX, TextWindow } from '@/lib/huge/text-window';
 import type { HugeSession } from '@/lib/huge/session';
 import type { HugeStore, HugeUI } from '@/lib/huge/state';
 import { LH, type Editor } from '@/lib/engine/editor';
@@ -38,7 +38,7 @@ export default function FormatEditView({ s }: { s: HugeSession }) {
 function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: number; focus: boolean }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<'loading' | 'ready' | WindowRefusal>('loading');
+  const [state, setState] = useState<'loading' | 'ready'>('loading');
 
   useEffect(() => {
     let live = true;
@@ -131,7 +131,10 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
         const bb = tw.byteOf(b);
         tw.broken = false;
         const r = again ? await tw.load(tw.line, 0) : await tw.load(topAbs());
-        if (r !== true || !live || ed !== e) return;
+        if (!live || ed !== e) return;
+        // (The text there can't be held now, after an undo that made the file one long line again, say: the file as
+        // written instead; the editor's window would be stale.)
+        if (r !== true) return s.editRefused(r);
         // (Where it's scrolled stays: the rows are where they were in the file's height.)
         const keep = e.sc.top;
         place(e);
@@ -160,7 +163,9 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
         tw.edited(ed.text, ed.caret);
         await tw.flush();
         const line = await s.src.lineOf('raw', byte);
-        if ((await tw.load(line)) !== true || !live || !ed) return;
+        const r = await tw.load(line);
+        if (!live || !ed) return;
+        if (r !== true) return s.editRefused(r);
         place(ed);
         ed.init(tw.view);
         ed.takeOver();
@@ -201,7 +206,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       const line = await s.src.lineOf('raw', at);
       const r = await tw.load(line);
       if (!live) return;
-      if (r !== true) return setState(r);
+      if (r !== true) return s.editRefused(r);
       const made = new E(el, {
         change: changed,
         caret: () => {
@@ -230,6 +235,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       el.addEventListener('scroll', onScroll, { passive: true });
       el.addEventListener('paste', onPaste, true);
       setState('ready');
+      s.formatReady(true);
       mark();
       info();
     })());
@@ -247,22 +253,14 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       tw.destroy();
       ed?.destroy();
       ed = null;
+      s.formatReady(false);
     };
   }, [s, at, top, focus]);
 
-  const label =
-    state === 'long'
-      ? t('This line is too long to edit here: edit its values from the tree, or as text')
-      : state === 'cr'
-        ? t('This part of the file has line ends this editor can’t keep (a lone CR): edit it from the tree')
-        : state === 'bytes'
-          ? t('This part of the file can’t be edited here: edit it from the tree')
-          : state === 'none'
-            ? t('Nothing to edit here')
-            : null;
   return (
-    <div className="hg-fe">
-      <div className={`ed ${PRIVATE}`} ref={box} hidden={state !== 'ready' && state !== 'loading'}>
+    // (Laid out but unseen till its window is drawn: the file as written shows meanwhile, under it.)
+    <div className={`hg-fe${state === 'ready' ? '' : ' hg-fe-wait'}`}>
+      <div className={`ed ${PRIVATE}`} ref={box}>
         <div className="ed-gut" aria-hidden="true">
           <div className="ed-gl" />
         </div>
@@ -273,14 +271,6 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
           <textarea spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" wrap="off" aria-label={t('The file as it is written, editable')} />
         </div>
       </div>
-      {label && (
-        <div className="hg-notyet" role="status">
-          <b>{label}</b>
-          <button type="button" className="btn" onClick={() => void s.exitFormatEdit()}>
-            {t('Back to the view')}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

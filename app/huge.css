@@ -1404,10 +1404,17 @@ html[data-huge]:not([data-huge-edit]) .statusbar .cursor {
 
 /* The Format view's text, edited (components/huge/HugeFormatEdit.tsx): the normal editor, filling the view. */
 .hg-inbody > .hg-fe {
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex: 1;
   flex-direction: column;
   min-height: 0;
+  background: var(--bg);
+}
+
+/* (Laid out, so it can measure itself, but unseen till its window is drawn: the file as written shows meanwhile.) */
+.hg-inbody > .hg-fe-wait {
+  visibility: hidden;
 }
 
 .hg-fe > .ed {

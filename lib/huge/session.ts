@@ -31,6 +31,8 @@ import type { Editor } from '../engine/editor';
 
 /** Bytes a value may have to be copied (bigger: save it as a file). */
 export const COPY_MAX = 16 * 1024 * 1024;
+/** Format input and Minify input in place: documents up to this size (bytes; bigger: Convert writes a copy). */
+export const FORMAT_MAX = 64 * 1024 * 1024;
 /** How often the views re-read counts that grow while indexing (ms). */
 const GROW_EVERY = 1000;
 
@@ -103,6 +105,22 @@ export interface FormatEditApi {
   goto(at: number, focus?: boolean): Promise<void>;
   /** Where the editor is scrolled (px: the file as written's rows are as tall, so it shows the same lines). */
   top(): number;
+}
+
+/** `text` re-indented with `indent` in a worker of its own (format.worker.ts); null: not strict JSON. */
+function reindentOff(text: string, indent: string): Promise<string | null> {
+  return new Promise((done, fail) => {
+    const w = new Worker(new URL('./format.worker.ts', import.meta.url));
+    w.onmessage = (e: MessageEvent<string | null>) => {
+      w.terminate();
+      done(e.data);
+    };
+    w.onerror = (e) => {
+      w.terminate();
+      fail(new Error(e.message));
+    };
+    w.postMessage({ text, indent });
+  });
 }
 
 let seq = 0;
@@ -204,6 +222,7 @@ export class HugeSession {
       menu: null,
       fe: null,
       feInfo: null,
+      feReady: false,
     });
     this.handle = meta.handle;
     this.file = { size: meta.size, lastModified: meta.lastModified };
@@ -1165,6 +1184,11 @@ export class HugeSession {
     this.setEdit({ busy: true });
     const ok = await this.editing!.run(op, from);
     if (!this.dead) this.editState();
+    // (The text editor closed, it may open now: a minified file formatted has lines it can hold.)
+    if (ok && !this.dead && !this.ui.get().fe) {
+      this.feOff = false;
+      this.autoEdit();
+    }
     return ok;
   }
 
@@ -1371,6 +1395,74 @@ export class HugeSession {
   /** The text editor's caret rests at byte `at`: the value there is selected in the views. */
   caretAt(at: number) {
     if (!this.dead) void this.pickAt(at, 'input').catch(() => undefined);
+  }
+
+  /**
+   * Format input (or Minify input) in place, as on the normal path: the document re-indented with the tool's indent
+   * (none: minified), one undo step. Strict JSON of one value, up to FORMAT_MAX.
+   */
+  async reformat(minify: boolean, from: EditFrom = 'key') {
+    if (!this.canEdit()) return;
+    const st = this.src.state();
+    if (st.jsonl || st.multi) return this.host.toast('Formatting in place works on one JSON value: Convert saves a formatted copy', 'info');
+    if (st.status && st.status.kind !== 'valid') return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
+    const size = st.docSize ?? this.src.size;
+    if (size > FORMAT_MAX) return this.host.toast(rt('Formatting in place works on files up to {max}: Convert saves a formatted copy', { max: rt.bytes(FORMAT_MAX) }), 'info');
+    await this.fe?.flush();
+    if (this.dead) return;
+    this.setEdit({ busy: true });
+    let out: string | null = null;
+    let same = false;
+    // (The value's bytes: what's around it, a byte order mark or the spaces after it, stays.)
+    let a = 0;
+    let b = size;
+    try {
+      const root = await this.src.root();
+      if (root.at >= 0 && root.end > root.at) [a, b] = [root.at, root.end];
+      const { text, bad } = await this.src.textAt(a, b, b - a + 8);
+      // (Bytes that aren't UTF-8 would come back changed: not re-written.)
+      if (!bad?.length) {
+        out = await reindentOff(text, minify ? '' : this.host.indent);
+        same = out === text;
+      }
+    } catch (e) {
+      this.failed(e);
+    }
+    if (this.dead) return;
+    this.setEdit({ busy: false });
+    if (out === null) return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
+    const done = rt(minify ? 'Minified input' : 'Formatted input');
+    if (same) return this.host.toast(`${done}${rt(' · ')}${rt('no changes')}`, 'info');
+    if (await this.edit({ op: minify ? 'minify' : 'format', a, b, text: out }, from)) {
+      const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+      this.host.toast(`${done}${rt(' · ')}${rt('{mod}Z to undo', { mod })}`, 'ok');
+    }
+  }
+
+  /** The text editor's window is drawn (or let go): the file as written hides under it (or shows again). */
+  formatReady(on: boolean) {
+    if (!this.dead && this.ui.get().feReady !== on) this.ui.set({ feReady: on });
+  }
+
+  /**
+   * The text editor couldn't open where asked (a line longer than its window can hold, a lone CR, bytes it can't
+   * keep, nothing to edit): the file as written stays; said why when it was asked for.
+   */
+  editRefused(why: 'none' | 'long' | 'cr' | 'bytes') {
+    const asked = !!this.ui.get().fe?.focus;
+    this.feOff = true;
+    this.ui.set({ fe: null, feInfo: null, feReady: false });
+    if (!asked || this.dead) return;
+    this.host.toast(
+      why === 'long'
+        ? 'This line is too long to edit here: edit its values from the tree, or as text'
+        : why === 'cr'
+          ? 'This part of the file has line ends this editor can’t keep (a lone CR): edit it from the tree'
+          : why === 'bytes'
+            ? 'This part of the file can’t be edited here: edit it from the tree'
+            : 'Nothing to edit here',
+      'info',
+    );
   }
 
   /** The keys to the open view (Esc in the text editor). */
@@ -1657,7 +1749,7 @@ export class HugeSession {
     await fe?.flush();
     const at = fe?.caretByte() ?? -1;
     const top = fe?.top();
-    this.ui.set({ fe: null, feInfo: null });
+    this.ui.set({ fe: null, feInfo: null, feReady: false });
     // (The file as written shows the lines the editor did, once it's shown again.)
     await new Promise((r) => requestAnimationFrame(r));
     if (this.dead) return;
@@ -1792,8 +1884,13 @@ export class HugeSession {
       return true;
     }
     if (this.editing && !typing && this.editKey(e, mod, k, t)) return true;
-    // The editor's commands (Format input, Minify, Use output, Wrap): nothing to act on in huge mode.
-    if ((mod && e.key === 'Enter') || (e.altKey && e.shiftKey && !mod && e.code === 'KeyF') || (e.altKey && !mod && !e.shiftKey && e.code === 'KeyZ')) {
+    // The editor's commands, as on the normal path: Format input (Shift+Alt+F, and Use formatted output: Ctrl+Enter,
+    // the output being the document pretty), Minify input (Ctrl+Shift+Enter). Wrap isn't here yet.
+    if ((e.altKey && e.shiftKey && !mod && e.code === 'KeyF') || (mod && !e.altKey && e.key === 'Enter')) {
+      void this.reformat(mod && e.shiftKey);
+      return true;
+    }
+    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyZ') {
       this.host.toast('Not available for files this large yet', 'info');
       return true;
     }
@@ -1866,6 +1963,10 @@ export class HugeSession {
         return void this.duplicateSel(from);
       case 'huge-delete':
         return void this.removeSel(from);
+      case 'huge-format':
+        return void this.reformat(false, from);
+      case 'huge-minify':
+        return void this.reformat(true, from);
     }
   }
 

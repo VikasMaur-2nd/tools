@@ -398,7 +398,7 @@ function FormatView({ s, hidden }: { s: HugeSession; hidden: boolean }) {
 
 /** The document as written (the left pane, where the normal tool has its editor), or its text being edited. */
 function InputView({ s }: { s: HugeSession }) {
-  const editing = useHuge(s.ui, (u) => !!u.fe);
+  const editing = useHuge(s.ui, (u) => !!u.fe && u.feReady);
   const t = useT();
   const ref = useMount((el) => s.mountInput(el), []);
   return (

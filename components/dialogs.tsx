@@ -125,6 +125,8 @@ const HUGE_EDITS: Command[] = [
   hugeCmd('huge-insert-inside', 'Edit', 'Insert inside', 'mod+Shift+Enter', 'add new value child'),
   hugeCmd('huge-duplicate', 'Edit', 'Duplicate', 'mod+D', 'copy clone'),
   hugeCmd('huge-delete', 'Edit', 'Delete', 'Delete', 'remove'),
+  hugeCmd('huge-format', 'Edit', 'Format input in place', 'Shift+Alt+F', 'beautify pretty print indent'),
+  hugeCmd('huge-minify', 'Edit', 'Minify input in place', '', 'compress uglify one line compact'),
 ];
 
 const HUGE_COMMANDS = new Set([

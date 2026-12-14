@@ -80,6 +80,8 @@ export type EditOp =
   | ({ op: 'duplicate'; path: Seg[] } & Which)
   /** A value's new text: JSON (written as the document is), or anything else as typed (then the status says where it's wrong). */
   | ({ op: 'text'; path: Seg[]; text: string } & Which)
+  /** The bytes [a, b) re-written as `text` (Format input, Minify input: the whole value re-indented). */
+  | { op: 'format' | 'minify'; a: number; b: number; text: string }
   | { op: 'undo' }
   | { op: 'redo' }
   | { op: 'restore' }
@@ -246,6 +248,10 @@ export class HugeEditing {
         const arr = typeof op.path[op.path.length - 1] === 'number';
         return { fx: arr ? { shift: { parent: parentPath, index: i + 1, delta: 1 } } : {}, select: await this.childPath(parentPath, i + 1, parentAt), selectAt: [...parentAt, i + 1] };
       }
+      case 'format':
+      case 'minify':
+        await ed.replace([{ a: op.a, b: op.b, text: op.text }], false);
+        return { fx: {}, select: this.host.selPath(), selectAt: this.host.selAt?.() ?? null };
       case 'undo':
       case 'redo':
         await (op.op === 'undo' ? ed.undo() : ed.redo());

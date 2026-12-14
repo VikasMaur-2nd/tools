@@ -48,6 +48,8 @@ export interface HugeUI {
   /** The file's text edited (the left pane's editor): opened at byte `at`, scrolled to `top` (px) if given. */
   fe: { id: number; at: number; top?: number; focus?: boolean } | null;
   feInfo: { line: number; col: number; first: number; last: number } | null;
+  /** The text editor has its window drawn (till then, the file as written shows under it). */
+  feReady: boolean;
 }
 
 export interface EditUI {
