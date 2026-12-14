@@ -2431,12 +2431,16 @@ export class Engine {
   }
 
   /**
-   * Huge-file mode's code, loaded while a file is being picked or dragged in (a file from 64 MB opens there: see
-   * editorLimit), so it opens with its first lines ~130 ms sooner. Once; again after a failed load.
+   * Huge-file mode's code and its next worker, loaded while a file is being picked or dragged in (a file from
+   * 64 MB opens there: see editorLimit), so its first lines don't wait for them.
    */
-  private hugeWarm: Promise<unknown> | null = null;
+  private hugeWarm: Promise<typeof import('../huge/open')> | null = null;
   private warmHuge() {
-    this.hugeWarm ??= import('../huge/open').then((m) => m.warm()).catch(() => (this.hugeWarm = null));
+    // (Each time: the worker it starts ahead is the next document's.)
+    (this.hugeWarm ??= import('../huge/open')).then(
+      (m) => void m.warm().catch(() => {}),
+      () => (this.hugeWarm = null),
+    );
   }
 
   private onFile = () => {

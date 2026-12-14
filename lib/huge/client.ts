@@ -27,6 +27,18 @@ export const LINE_MAX = 1 << 16;
 /** How long close() waits for the edits to be kept before the worker ends (ms). */
 const CLOSE_MS = 10_000;
 
+/** A worker started ahead (prestart): its modules and Wasm load before a file is chosen. */
+let spare: Port | null = null;
+const startWorker = () => new Worker(new URL('./huge.worker.ts', import.meta.url)) as unknown as Port;
+
+/**
+ * Starts the next document's worker now (a file is being picked or dragged in): booting it (its modules, then
+ * compiling huge.wasm) takes ~150 ms that the document's first lines would otherwise wait for.
+ */
+export function prestart() {
+  if (typeof Worker !== 'undefined') spare ??= startWorker();
+}
+
 export class HugeClient {
   /** The summary once the whole document is read (the first problem, if any, is in it). */
   readonly ready: Promise<HugeSummary>;
@@ -47,7 +59,8 @@ export class HugeClient {
     onProgress?: (p: HugeProgress) => void,
     port?: Port,
   ) {
-    this.port = port ?? (new Worker(new URL('./huge.worker.ts', import.meta.url)) as unknown as Port);
+    this.port = port ?? spare ?? startWorker();
+    if (!port) spare = null;
     this.port.onmessage = (e) => this.receive(e.data as Reply);
     this.ready = this.ask('open', { file, options }, (v) => onProgress?.(v as HugeProgress)).then((s) => this.saw(s as HugeSummary));
     // (Never done: what reading again after edits says.)

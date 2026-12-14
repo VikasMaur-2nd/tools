@@ -44,6 +44,9 @@ const load = () =>
     return { huge, parsers: { wasm, parse } };
   })());
 
+// (Compiled as the worker starts: a worker started ahead (client.ts prestart) has it ready when a file comes.)
+load().catch(() => (loaded = null));
+
 declare const FileReaderSync: { new (): { readAsArrayBuffer(blob: Blob): ArrayBuffer } };
 const reader = new FileReaderSync();
 const readSync = (b: Blob) => reader.readAsArrayBuffer(b);

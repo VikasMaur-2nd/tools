@@ -7,7 +7,7 @@ import { MAX_DOCUMENT, editorLimit } from '../engine/rules';
 import type { InputSource } from '../analytics/events';
 import { reportError } from '../analytics';
 import { rt } from '../i18n/ui';
-import { HugeClient } from './client';
+import { HugeClient, prestart } from './client';
 import type { HugeHook, HugeHost } from './session';
 import type { SmallOptions } from './small-source';
 import type { Started } from './open-rest';
@@ -30,8 +30,8 @@ function simOf(file: File): SmallOptions | null {
   }
 }
 
-/** The rest of huge mode's code, loaded ahead (a file is being picked or dragged in: Engine.warmHuge). */
-export const warm = () => import('./open-rest');
+/** The rest of huge mode's code and the next worker, loaded ahead (a file is being picked or dragged in: Engine.warmHuge). */
+export const warm = () => (prestart(), import('./open-rest'));
 
 /** The core's worker, started now: its progress is kept until the source takes it. */
 function start(file: File): Started {
