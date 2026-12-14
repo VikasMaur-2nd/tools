@@ -1079,6 +1079,8 @@
   "app.hugeCloseFile": "Fermer le fichier",
   "app.hugeCloseTip": "Fermer le fichier et revenir à l'éditeur",
   "app.hugeOpenInEditor": "Ouvrir dans l'éditeur",
+  "app.hugeConvFile": "Écrire dans un fichier (toute taille)",
+  "app.hugeConvMax": "La conversion ici fonctionne pour les fichiers jusqu’à {max} : « Écrire dans un fichier » convertit toute taille",
   "app.hugeIndexing": "Indexation",
   "app.hugeAsWritten": "Tel quel",
   "app.hugeAsWrittenTip": "Le fichier tel qu'il est écrit",

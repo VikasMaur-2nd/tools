@@ -11,7 +11,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { PRIVATE } from '@/lib/analytics';
 import { act } from '@/lib/engine/instance';
 import { useT } from '@/lib/i18n/react';
-import { current, type HugeSession } from '@/lib/huge/session';
+import { CONVERT_MAX, current, type HugeSession } from '@/lib/huge/session';
+import { TARGETS } from '@/lib/engine/targets';
 import { HUGE_VIEWS, type HugeStore, type HugeUI, type HugeView } from '@/lib/huge/state';
 import { store, useUI } from '@/lib/engine/store';
 import type { Portal } from '@/lib/huge/kit';
@@ -186,7 +187,9 @@ function ViewBar({ s }: { s: HugeSession }) {
         {view === 'tree' && <SelPath s={s} />}
         {view === 'table' && <TableWhere s={s} />}
         {view === 'graph' && <GraphWhere s={s} />}
+        {view === 'convert' && <ConvertPick s={s} />}
       </div>
+      {view === 'convert' && <ConvertIcons s={s} />}
       {view === 'graph' && <GraphIcons s={s} find={find} />}
       {browse && (
         <div className="vicons">
@@ -465,6 +468,73 @@ function TableView({ s, hidden }: { s: HugeSession; hidden: boolean }) {
   );
 }
 
+// ── Convert ─────────────────────────────────────────────────────────────────
+
+/** Convert's target: the normal path's languages and formats (their output in the view), or the whole-file commands. */
+function ConvertPick({ s }: { s: HugeSession }) {
+  const target = useHuge(s.ui, (u) => u.conv.target);
+  const loading = useHuge(s.ui, (u) => u.conv.loading);
+  const t = useT();
+  return (
+    <>
+      {loading && <i className="spin muted" />}
+      <label className="pick">
+        <span className="sr-only">{t('Convert to')}</span>
+        <select value={target} onChange={(e) => s.setConvertTarget(e.target.value)}>
+          {(['Types', 'Data'] as const).map((g) => (
+            <optgroup key={g} label={t(g === 'Types' ? 'Types & schemas' : 'Data formats')}>
+              {TARGETS.filter((x) => x.group === g).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {t(x.label)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <option value="file">{t('Write to a file (any size)')}</option>
+        </select>
+        <Icon name="down" size={13} />
+      </label>
+    </>
+  );
+}
+
+function ConvertIcons({ s }: { s: HugeSession }) {
+  const target = useHuge(s.ui, (u) => u.conv.target);
+  if (target === 'file') return null;
+  return (
+    <div className="vicons">
+      <IconBtn icon="copy" label="Copy" onClick={() => s.copyConverted()} />
+      <IconBtn icon="download" label="Download" onClick={() => void s.downloadConverted()} />
+    </div>
+  );
+}
+
+/** Convert's output (as the normal path's), or the whole-file commands. */
+function ConvertView({ s }: { s: HugeSession }) {
+  const target = useHuge(s.ui, (u) => u.conv.target);
+  return target === 'file' ? <CommandsView s={s} /> : <ConvertOut s={s} />;
+}
+
+function ConvertOut({ s }: { s: HugeSession }) {
+  const error = useHuge(s.ui, (u) => u.conv.error);
+  const note = useHuge(s.ui, (u) => u.conv.note);
+  const too = useHuge(s.ui, (u) => u.conv.too);
+  const t = useT();
+  const ref = useMount((el) => s.mountConvert(el), []);
+  const say = too ? t('Converting here works on files up to {max}: Write to a file converts any size', { max: t.bytes(CONVERT_MAX) }) : error ? t.msg(error) : null;
+  return (
+    <>
+      {say && <div className="cv-note">{say}</div>}
+      {!say && note && <div className="cv-note">{t.msg(note)}</div>}
+      <div id="hg-convert" className="cv" ref={ref} hidden={!!say} tabIndex={0} aria-label={t('Converted output')}>
+        <div className="cv-sizer">
+          <div className="cv-rows" />
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** Graph and Compare: not for files this big yet, said kindly, with where to go instead. */
 /** Compare: not for files this large, said kindly, with where to go instead. */
 function NotYet({ s }: { s: HugeSession }) {
@@ -671,7 +741,7 @@ function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | 
         {seen.has('tree') && <TreeView s={s} hidden={view !== 'tree'} />}
         {seen.has('table') && <TableView s={s} hidden={view !== 'table'} />}
         {seen.has('shape') && <ShapeView s={s} hidden={view !== 'shape'} />}
-        {view === 'convert' && <CommandsView s={s} />}
+        {view === 'convert' && <ConvertView s={s} />}
         {seen.has('graph') && <GraphView s={s} hidden={view !== 'graph'} />}
         {view === 'compare' && <NotYet s={s} />}
         <EditBoxView s={s} />

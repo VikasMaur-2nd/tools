@@ -1262,3 +1262,39 @@ test('huge edit: Repair JSON fixes what the normal path fixes; Sort input keys o
   t.check(/Edited · 2 changes/.test(await edited(page)), 'two changes', await edited(page));
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// Convert to a language or a format, as on the normal path (its converters): the output in the view, copied and
+// downloaded; converted again after an edit; the whole-file commands are the picker's last choice.
+test('huge edit: Convert shows TypeScript and YAML as the normal path makes them, copied, downloaded; again after an edit', async (t) => {
+  const { page } = t;
+  await t.open('/');
+  await openHuge(t, path);
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-convert]')?.click());
+  const out = () => page.evaluate(() => document.querySelector('#hg-convert .cv-rows')?.textContent ?? '');
+  const pick = async (id) => {
+    await page.locator('.hg .vmain select').selectOption(id);
+    await until(page, () => !window.__vis('.hg .vmain .spin'), null, { timeout: 15_000 });
+  };
+  await pick('typescript');
+  t.check(await until(page, () => /export interface RootUser \{/.test(document.querySelector('#hg-convert .cv-rows')?.textContent ?? '') || /interface Root \{/.test(document.querySelector('#hg-convert .cv-rows')?.textContent ?? ''), null, { timeout: 15_000 }), 'TypeScript', (await out()).slice(0, 80));
+  await pick('yaml');
+  t.check(await until(page, () => /users:/.test(document.querySelector('#hg-convert .cv-rows')?.textContent ?? '') && /name: user 0/.test(document.querySelector('#hg-convert .cv-rows')?.textContent ?? ''), null, { timeout: 15_000 }), 'YAML', (await out()).slice(0, 80));
+  await page.evaluate(() => (window.__clip = null));
+  await page.locator('.hg .vicons .btn.icon[aria-label="Copy"]').click();
+  t.check(await until(page, () => /^meta:\n {2}version: 1\nusers:/.test(window.__clip ?? ''), null), 'copied whole', await page.evaluate(() => String(window.__clip).slice(0, 40)));
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }), page.locator('.hg .vicons .btn.icon[aria-label="Download"]').click()]);
+  t.check(dl.suggestedFilename() === 'users.yaml', 'downloaded as users.yaml', dl.suggestedFilename());
+  // An edit: converted again.
+  await selectPath(page, '$.meta.version');
+  await page.keyboard.press('F2');
+  await until(page, () => !!document.querySelector('.hg-box .hg-box-in'), null);
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.type('7');
+  await page.keyboard.press('Enter');
+  await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
+  await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-convert]')?.click());
+  t.check(await until(page, () => /version: 7/.test(document.querySelector('#hg-convert .cv-rows')?.textContent ?? ''), null, { timeout: 15_000 }), 'converted again after the edit', (await out()).slice(0, 40));
+  await pick('file');
+  t.check(await until(page, () => /Convert, straight to a file/.test(window.__vis('.hg .view')?.textContent ?? ''), null), 'the whole-file commands');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

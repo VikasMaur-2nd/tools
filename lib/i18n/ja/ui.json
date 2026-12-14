@@ -1015,6 +1015,8 @@
   "app.hugeCloseFile": "ファイルを閉じる",
   "app.hugeCloseTip": "ファイルを閉じてエディターに戻る",
   "app.hugeOpenInEditor": "エディターで開く",
+  "app.hugeConvFile": "ファイルに書き出す (サイズ無制限)",
+  "app.hugeConvMax": "ここでの変換は {max} までのファイルで使えます。「ファイルに書き出す」ならどのサイズでも変換できます",
   "app.hugeIndexing": "インデックス作成",
   "app.hugeAsWritten": "記述どおり",
   "app.hugeAsWrittenTip": "ファイルに書かれているとおり",

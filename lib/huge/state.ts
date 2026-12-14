@@ -16,6 +16,11 @@ export interface HugeUI {
   name: string;
   size: number;
   view: HugeView;
+  /**
+   * Convert: to a language or a format of the normal path's (`target`, its output in the view), or 'file' (whole-file
+   * commands streamed to a file). `loading` while it converts; `error`: why there's no output; `too`: over CONVERT_MAX.
+   */
+  conv: { target: string; loading: boolean; error: string | null; note: string | null; too: boolean };
   /** The Format view: pretty or as written. */
   mode: LineMode;
   index: IndexState;

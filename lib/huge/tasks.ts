@@ -257,6 +257,8 @@ export class HugeTasks {
       target = 'value';
     }
     this.prefill({ kind: 'extract', conds: o.conds, target });
+    // (Convert's whole-file commands, where Extract is.)
+    this.s.setConvertTarget('file');
     this.s.setView('convert');
   }
 

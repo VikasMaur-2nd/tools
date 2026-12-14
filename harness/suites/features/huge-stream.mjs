@@ -88,14 +88,20 @@ async function openHuge(t, path) {
   t.assert(await until(page, () => /Valid JSON|JSON Lines/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 20_000 }), 'indexed');
 }
 
-const view = (page, v) =>
-  page.evaluate((v) => {
+/** Opens view `v` (Convert: its whole-file commands, the picker's last choice). */
+const view = async (page, v) => {
+  await page.evaluate((v) => {
     const tab = window.__vis(`.hg [role=tab][aria-controls=hg-${v}]`);
     if (tab) return tab.click();
     const pick = window.__vis('.hg .tabs-pick select');
     pick.value = v;
     pick.dispatchEvent(new Event('change', { bubbles: true }));
   }, v);
+  if (v === 'convert') {
+    await until(page, () => !!window.__vis('.hg .vmain select'), null);
+    await page.locator('.hg .vmain select').selectOption('file');
+  }
+};
 
 const shapeDone = (page) => until(page, () => /read in/.test(document.querySelector('#hg-shape .hs-status')?.textContent ?? ''), null, { timeout: 30_000 });
 const rowLabels = (page) => page.evaluate(() => [...document.querySelectorAll('#hg-shape .hs-row:not(.hs-head) .hs-path')].map((r) => r.textContent.trim()));

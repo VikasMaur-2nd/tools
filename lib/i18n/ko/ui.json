@@ -1015,6 +1015,8 @@
   "app.hugeCloseFile": "파일 닫기",
   "app.hugeCloseTip": "파일을 닫고 편집기로 돌아가기",
   "app.hugeOpenInEditor": "편집기에서 열기",
+  "app.hugeConvFile": "파일로 쓰기 (크기 제한 없음)",
+  "app.hugeConvMax": "여기서 변환은 {max} 이하의 파일에서 됩니다. '파일로 쓰기'는 크기에 관계없이 변환합니다",
   "app.hugeIndexing": "인덱싱",
   "app.hugeAsWritten": "원본 그대로",
   "app.hugeAsWrittenTip": "파일에 적힌 그대로",

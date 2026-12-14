@@ -3749,6 +3749,12 @@ export class Engine {
 
   // ── Convert ────────────────────────────────────────────────────────────
 
+  /** Large-file mode's Convert target, kept as this one's (lib/huge/session.ts setConvertTarget). */
+  setConvertTarget(target: string) {
+    if (target !== this.settings.target) track('convert_target_selected', { target: targetInfo(target).id, group: targetInfo(target).group === 'Types' ? 'types' : 'data' });
+    this.setSettings({ target });
+  }
+
   setConvert(patch: Partial<Pick<Settings, 'target' | 'rootName' | 'tsStyle' | 'csharpLib' | 'flat'>>) {
     if (!this.presetting) {
       const s = this.settings;

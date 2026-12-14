@@ -11,6 +11,10 @@ import { rt } from '../i18n/ui';
 import { reportError, track } from '../analytics';
 import { store } from '../engine/store';
 import type { FormatJob } from './format.worker';
+import type { ConvertJob, Converted } from './convert.worker';
+import type { CodeView } from '../engine/codeview';
+import { targetInfo } from '../engine/targets';
+import { kit } from './kit';
 import { MAX_DOCUMENT } from '../engine/rules';
 import type { ReactNode } from 'react';
 import type { Portal } from './kit';
@@ -49,6 +53,10 @@ export interface HugeHost {
   loadFile(f: File, source: InputSource, asText: boolean, editor?: boolean): Promise<void>;
   /** The normal tool's editor (huge mode makes another of its kind for "Edit as text": see kit.ts). */
   readonly ed: Editor;
+  /** The normal tool's Convert output view (huge mode's Convert makes another of its kind: see kit.ts). */
+  readonly code: CodeView;
+  /** Convert's target chosen here, kept as the normal tool's setting. */
+  setConvertTarget(target: string): void;
 }
 
 /** What the engine asks of huge mode while it is open (once closed, it takes nothing: every answer is false). */
@@ -108,14 +116,14 @@ export interface FormatEditApi {
   top(): number;
 }
 
-/** What reformat writes: Format input, Minify input, Sort keys (A to Z), Repair. */
-export type Reformat = 'format' | 'minify' | 'sort' | 'repair';
+/** Convert to a language or a format: documents up to this size (bytes; bigger: whole-file commands, streamed). */
+export const CONVERT_MAX = 64 * 1024 * 1024;
 
-/** A document written again in a worker of its own (format.worker.ts): `out` null when it isn't JSON. */
-function reformatOff(job: FormatJob): Promise<{ out: string | null; fixed: number }> {
+/** A worker of its own for one job (`make`: new Worker(new URL(…)) written out, for the bundler): posts `msg`, resolves with its one answer. */
+function oneShot<T>(make: () => Worker, msg: unknown): Promise<T> {
   return new Promise((done, fail) => {
-    const w = new Worker(new URL('./format.worker.ts', import.meta.url));
-    w.onmessage = (e: MessageEvent<{ out: string | null; fixed: number }>) => {
+    const w = make();
+    w.onmessage = (e: MessageEvent<T>) => {
       w.terminate();
       done(e.data);
     };
@@ -123,9 +131,20 @@ function reformatOff(job: FormatJob): Promise<{ out: string | null; fixed: numbe
       w.terminate();
       fail(new Error(e.message));
     };
-    w.postMessage(job);
+    w.postMessage(msg);
   });
 }
+
+/** The document converted in a worker of its own (convert.worker.ts). */
+const convertOff = (job: ConvertJob) => oneShot<Converted>(() => new Worker(new URL('./convert.worker.ts', import.meta.url)), job);
+/** The document as an Excel workbook, made in a worker of its own (xlsx.worker.ts); null: not JSON. */
+const xlsxOff = (text: string, lines: boolean, name: string) => oneShot<Blob | null>(() => new Worker(new URL('./xlsx.worker.ts', import.meta.url)), { text, lines, name });
+
+/** What reformat writes: Format input, Minify input, Sort keys (A to Z), Repair. */
+export type Reformat = 'format' | 'minify' | 'sort' | 'repair';
+
+/** A document written again in a worker of its own (format.worker.ts): `out` null when it isn't JSON. */
+const reformatOff = (job: FormatJob) => oneShot<{ out: string | null; fixed: number }>(() => new Worker(new URL('./format.worker.ts', import.meta.url)), job);
 
 let seq = 0;
 /** The open session (components/huge/HugeTool.tsx reads it). */
@@ -227,6 +246,8 @@ export class HugeSession {
       fe: null,
       feInfo: null,
       feReady: false,
+      // (A file too big to convert here: Convert opens on the whole-file commands.)
+      conv: { target: meta.size > CONVERT_MAX ? 'file' : store.get().settings.target || 'typescript', loading: false, error: null, note: null, too: false },
     });
     this.handle = meta.handle;
     this.file = { size: meta.size, lastModified: meta.lastModified };
@@ -398,8 +419,9 @@ export class HugeSession {
     if (ended) {
       if (!wasEnded) {
         this.grow(true);
-        // (Read: its text editable on the left.)
+        // (Read: its text editable on the left, and Convert's output can be made.)
         this.autoEdit();
+        if (this.ui.get().view === 'convert') void this.runConvert();
       }
     } else if ((this.lines && !this.lines.count && this.src.lineCount(this.lines.mode) > 0) || (this.input && !this.input.count && this.src.lineCount('raw') > 0)) this.grow(false);
     // (Four times as often in the first seconds: the first rows and counts show at once.)
@@ -670,6 +692,7 @@ export class HugeSession {
     if (view === 'table' && this.sel) void this.tableForSel();
     this.ui.set({ view, ask: null });
     track('view_opened', { view, via: 'other' });
+    if (view === 'convert') void this.runConvert();
     // Find follows the view without searching again (its matches are places in the file, whatever the view):
     // the current one is shown in this view. Shape and Convert read the whole file themselves: a search still
     // running stops there rather than read alongside them.
@@ -1275,6 +1298,9 @@ export class HugeSession {
     if (f.open && f.q) this.runFind(f.q);
     // (The text editor's window holds the bytes from before an edit made elsewhere: read again. Not for its own typing.)
     if (text) await this.fe?.reload();
+    // Convert's output was of the document before: converted again (when it shows).
+    this.docVer++;
+    if (this.ui.get().view === 'convert') void this.runConvert();
   }
 
   /** The value an edit acts on: the selected one (or the root). */
@@ -1446,6 +1472,103 @@ export class HugeSession {
       const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
       this.host.toast(`${done}${rt(' · ')}${rt('{mod}Z to undo', { mod })}`, 'ok');
     }
+  }
+
+  // ── Convert to a language or a format ─────────────────────────────────
+
+  /** Convert's target: one of the normal path's (kept as its setting is), or 'file' (streamed whole-file commands). */
+  setConvertTarget(target: string) {
+    const c = this.ui.get().conv;
+    if (target === c.target) return;
+    this.ui.set({ conv: { ...c, target, error: null, note: null } });
+    if (target !== 'file') this.host.setConvertTarget(target);
+    void this.runConvert();
+  }
+
+  /** The Convert view's output (returns how to let it go). */
+  mountConvert(el: HTMLElement) {
+    const view = (this.code = new kit.CodeView(el));
+    this.convKey = '';
+    void this.runConvert();
+    return () => {
+      if (this.code === view) this.code = null;
+      view.destroy();
+    };
+  }
+
+  /**
+   * Converts the document to Convert's target, as the normal path does (its converters, in a worker of their own,
+   * from the document's text: up to CONVERT_MAX), and shows it. Again when the target, the document or the
+   * settings changed; not while the file is being read (once it is).
+   */
+  private async runConvert() {
+    const c = this.ui.get().conv;
+    const code = this.code;
+    if (this.dead || !code || c.target === 'file') return;
+    const st = this.src.state();
+    const size = st.docSize ?? this.src.size;
+    const set = store.get().settings;
+    const opts = { rootName: set.rootName, tsStyle: set.tsStyle, csharpLib: set.csharpLib, flat: set.flat };
+    const key = `${c.target}:${this.docVer}:${JSON.stringify(opts)}:${st.done}`;
+    if (key === this.convKey) return;
+    this.convKey = key;
+    const seq = ++this.convSeq;
+    const show = (patch: Partial<HugeUI['conv']>, text = '') => {
+      if (seq !== this.convSeq || this.dead) return;
+      if (patch.error !== undefined || text) void import('../convert').then((mod) => {
+        if (seq !== this.convSeq || this.dead || this.code !== code) return;
+        if (c.target === 'csv' || c.target === 'xlsx') code.setText(text, (line, _s, _e, state) => mod.csvLine(line, state), false, { start: mod.CSV_START, scan: mod.csvScan });
+        else {
+          const rows = mod.codeRows(targetInfo(c.target).lang);
+          code.setText(text, rows.hl, false, rows.scanner);
+        }
+      });
+      this.convOut = text;
+      this.ui.set({ conv: { ...this.ui.get().conv, loading: false, error: null, note: null, too: false, ...patch } });
+    };
+    if (size > CONVERT_MAX) return show({ too: true });
+    if (!st.done) return this.ui.set({ conv: { ...c, loading: true } });
+    if (st.status?.kind === 'error') return show({ error: 'Paste or open valid JSON on the left to convert it.' });
+    this.ui.set({ conv: { ...c, loading: true } });
+    try {
+      const { text, bad } = await this.src.textAt(0, size, size + 8);
+      if (seq !== this.convSeq) return;
+      if (bad?.length) return show({ error: 'Paste or open valid JSON on the left to convert it.' });
+      const r = await convertOff({ text, target: c.target, opts, lines: st.jsonl || st.multi });
+      show({ error: r.error, note: r.note || null }, r.out);
+    } catch (e) {
+      this.failed(e);
+      show({ error: 'The result is too large' });
+    }
+  }
+
+  /** Convert's output copied (as the normal path's Copy in that view). */
+  copyConverted() {
+    const out = this.convOut;
+    if (!out) return this.host.toast('Nothing to copy yet', 'info');
+    track('feature_used', { feature: 'copy_convert' });
+    void navigator.clipboard.writeText(out).then(
+      () => this.host.toast('Copied to clipboard', 'ok'),
+      () => this.host.toast("Couldn't copy: your browser refused the clipboard", 'err'),
+    );
+  }
+
+  /** Convert's output downloaded, named as the file with the target's extension (Excel: the .xlsx itself). */
+  async downloadConverted() {
+    const c = this.ui.get().conv;
+    const info = targetInfo(c.target);
+    const base = this.meta.name.replace(/\.(json|jsonl|ndjson|geojson|txt|gz)$/gi, '') || 'data';
+    track('feature_used', { feature: info.id === 'xlsx' ? 'export_xlsx' : 'download_convert' });
+    if (info.id === 'xlsx') {
+      const size = this.src.state().docSize ?? this.src.size;
+      if (size > CONVERT_MAX) return;
+      const { text } = await this.src.textAt(0, size, size + 8);
+      const blob = await xlsxOff(text, this.src.state().jsonl || this.src.state().multi, base);
+      if (blob && !this.dead) this.host.saveBlob(blob, `${base}.xlsx`);
+      return;
+    }
+    if (!this.convOut) return this.host.toast('Nothing to download yet', 'info');
+    this.host.saveBlob(new Blob([this.convOut], { type: info.mime }), `${base}.${info.ext}`);
   }
 
   /** The text editor's window is drawn (or let go): the file as written hides under it (or shows again). */
@@ -1716,6 +1839,13 @@ export class HugeSession {
   private feSeq = 0;
   /** Something was typed since editing began: the other views read the document again when it ends. */
   private feTyped = false;
+  /** Convert's output view, its output, and what it was made of (target, document version, settings). */
+  private code: CodeView | null = null;
+  private convOut = '';
+  private convKey = '';
+  private convSeq = 0;
+  /** Edits made to the document so far (Convert's output says which version it is of). */
+  private docVer = 0;
   /** The text editor was left (or couldn't open): not opened again by itself (autoEdit) until asked. */
   private feOff = false;
   private typedTimer = 0;

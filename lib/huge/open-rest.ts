@@ -32,6 +32,7 @@ export async function openRest(host: HugeHost, file: File, source: InputSource, 
   try {
     kit.Scroll = Scroll;
     kit.Editor ??= Object.getPrototypeOf(host.ed).constructor as typeof kit.Editor;
+    kit.CodeView ??= Object.getPrototypeOf(host.code).constructor as typeof kit.CodeView;
     let forced = false;
     try {
       // (Opened by the debug override, not by its size: said so in the huge_opened event.)

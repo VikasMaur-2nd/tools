@@ -1111,6 +1111,8 @@
   "app.hugeCloseFile": "Закрыть файл",
   "app.hugeCloseTip": "Закрыть файл и вернуться в редактор",
   "app.hugeOpenInEditor": "Открыть в редакторе",
+  "app.hugeConvFile": "Записать в файл (любой размер)",
+  "app.hugeConvMax": "Конвертация здесь работает с файлами до {max}: «Записать в файл» конвертирует файл любого размера",
   "app.hugeIndexing": "Индексация",
   "app.hugeAsWritten": "Как есть",
   "app.hugeAsWrittenTip": "Файл в том виде, в каком он записан",
