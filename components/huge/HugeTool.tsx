@@ -2,7 +2,8 @@
 
 /*
  * Huge-file mode's viewer: shown instead of the editor and the normal viewer while a file too big for the
- * editor is open (lib/huge/session.ts). Loaded only then (JsonTool's HugeHost), with its styles
+ * editor is open (lib/huge/session.ts), laid out as they are: the document as written on the left (where the editor
+ * is; edited there), the views on the right, the normal tool's splitter between. Loaded only then (JsonTool's HugeHost), with its styles
  * (app/huge.css), so the first load carries none of it.
  */
 import '@/app/huge.css';
@@ -45,6 +46,7 @@ function FileBar({ s }: { s: HugeSession }) {
   const size = useHuge(s.ui, (u) => u.size);
   // (Re-drawn when edits come or go: a file with unsaved edits isn't offered to the editor.)
   useHuge(s.ui, (u) => !!u.edit?.edited);
+  const editing = useHuge(s.ui, (u) => !!u.fe);
   const t = useT();
   return (
     <div className="toolbar hg-file" role="toolbar" aria-label={t('File')}>
@@ -58,16 +60,25 @@ function FileBar({ s }: { s: HugeSession }) {
       </span>
       <span className="grow" />
       <EditButtons s={s} />
-      {s.fitsEditor && (
-        <button type="button" className="btn hg-to-editor" onClick={() => s.openInEditor()} data-tip={t('Open it in the regular editor, with every tool. It holds the whole file in memory, several times its size.')}>
-          <Icon name="code" />
-          <span className="lbl">{t('Open in editor')}</span>
-        </button>
+      {editing ? (
+        <FormatEditBar s={s} />
+      ) : (
+        s.editable && (
+          <button type="button" className="btn sm hg-txtbtn hg-edit-text" onClick={() => void s.formatEdit()} data-tip={`${t('Edit the text here')}${t(' · ')}F2`}>
+            {t('Edit')}
+          </button>
+        )
       )}
-      <button type="button" className="btn" onClick={() => (s.editable ? void s.openFile() : act((e) => e.openFile()))} data-tip={t('Open another file')}>
-        <Icon name="open" />
-        <span className="lbl">{t('Open file')}</span>
-      </button>
+      <Menu label="Input options">
+        {(close) => (
+          <>
+            <MItem label="Open file" keys="mod+O" onClick={() => (s.editable ? void s.openFile() : act((e) => e.openFile()))} close={close} />
+            {s.fitsEditor && <MItem label="Open in editor" onClick={() => s.openInEditor()} close={close} />}
+            <MSep />
+            <MItem label="Close file" onClick={() => s.askClose()} close={close} />
+          </>
+        )}
+      </Menu>
       <IconBtn icon="x" label="Close file" tip={t('Close the file and go back to the editor')} onClick={() => s.askClose()} />
     </div>
   );
@@ -138,21 +149,6 @@ function Tabs({ s }: { s: HugeSession }) {
   );
 }
 
-function ModeSwitch({ s }: { s: HugeSession }) {
-  const mode = useHuge(s.ui, (u) => u.mode);
-  const t = useT();
-  return (
-    <div className="seg seg-sm" role="radiogroup" aria-label={t('Output style')}>
-      <button type="button" role="radio" aria-checked={mode === 'pretty'} onClick={() => s.setMode('pretty')} data-tip={t('Indented and readable')}>
-        {t('Pretty')}
-      </button>
-      <button type="button" role="radio" aria-checked={mode === 'raw'} onClick={() => s.setMode('raw')} data-tip={t('The file as it is written')}>
-        {t('As written')}
-      </button>
-    </div>
-  );
-}
-
 function SelPath({ s }: { s: HugeSession }) {
   const sel = useHuge(s.ui, (u) => u.sel);
   const t = useT();
@@ -191,19 +187,12 @@ function ViewBar({ s }: { s: HugeSession }) {
   const t = useT();
   const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl+';
   const browse = view === 'format' || view === 'tree' || view === 'table';
-  const editing = useHuge(s.ui, (u) => !!u.fe);
   const find = <IconBtn icon="search" label={`${t('Find')}${t(' · ')}${mod}F`} on={findOpen} onClick={() => (findOpen ? s.closeFind() : s.openFind())} />;
   return (
     <div className="toolbar vbar" role="toolbar" aria-label={t('Viewer')}>
       <Tabs s={s} />
       <span className="grow" />
       <div className="vmain">
-        {view === 'format' && (editing ? <FormatEditBar s={s} /> : <ModeSwitch s={s} />)}
-        {view === 'format' && !editing && s.editable && (
-          <button type="button" className="btn sm hg-txtbtn" onClick={() => void s.formatEdit()} data-tip={`${t('Edit the text here')}${t(' · ')}F2`}>
-            {t('Edit')}
-          </button>
-        )}
         {view === 'tree' && <SelPath s={s} />}
         {view === 'table' && <TableWhere s={s} />}
         {view === 'graph' && <GraphWhere s={s} />}
@@ -403,32 +392,43 @@ function useMount(mount: (el: HTMLElement) => () => void, deps: unknown[]) {
   return ref;
 }
 
+/** The Format view (the right pane): the document, pretty. */
 function FormatView({ s, hidden }: { s: HugeSession; hidden: boolean }) {
-  const mode = useHuge(s.ui, (u) => u.mode);
+  const t = useT();
+  const ref = useMount((el) => s.mountLines(el), []);
+  return (
+    <div id="hg-format" className="cv hg-lines" ref={ref} hidden={hidden} tabIndex={0} aria-label={t('Formatted output')}>
+      <div className="cv-sizer">
+        <div className="cv-rows" />
+      </div>
+    </div>
+  );
+}
+
+/** The document as written (the left pane, where the normal tool has its editor), or its text being edited. */
+function InputView({ s }: { s: HugeSession }) {
   const editing = useHuge(s.ui, (u) => !!u.fe);
   const t = useT();
-  const ref = useMount((el) => s.mountLines(el), [mode]);
+  const ref = useMount((el) => s.mountInput(el), []);
   return (
-    <>
-      <div id="hg-format" key={mode} className="cv hg-lines" ref={ref} hidden={hidden || editing} tabIndex={0} aria-label={t(mode === 'pretty' ? 'Formatted output' : 'The file as it is written')}>
+    <div className={`hg-inbody ${PRIVATE}`}>
+      <div id="hg-raw" className="cv hg-lines" ref={ref} hidden={editing} tabIndex={0} aria-label={t('The file as it is written')}>
         <div className="cv-sizer">
           <div className="cv-rows" />
         </div>
       </div>
-      {!hidden && <FormatEditView s={s} />}
-    </>
+      <FormatEditView s={s} />
+    </div>
   );
 }
 
-/** The Format view's bar while its text is edited: which lines, where the caret is, and Done. */
+/** The file bar's while the text is edited: where the caret is, and Done. */
 function FormatEditBar({ s }: { s: HugeSession }) {
   const info = useHuge(s.ui, (u) => u.feInfo);
   const t = useT();
   return (
     <span className="hg-gwhere">
-      <span className={`muted sm nowrap ${PRIVATE}`}>
-        {info ? t('Editing lines {first}–{last} · Ln {line}, Col {col}', { first: t.num(info.first), last: t.num(info.last), line: t.num(info.line), col: t.num(info.col) }) : t('Loading…')}
-      </span>
+      <span className={`muted sm nowrap ${PRIVATE}`}>{info ? t('Ln {line}, Col {col}', { line: t.num(info.line), col: t.num(info.col) }) : t('Loading…')}</span>
       <button type="button" className="btn sm primary" onClick={() => void s.exitFormatEdit()} data-tip={`${t('Done')}${t(' · ')}Esc`}>
         {t('Done')}
       </button>
@@ -657,9 +657,7 @@ function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | 
   const [seen, setSeen] = useState<Set<HugeView>>(() => new Set([view]));
   if (!seen.has(view)) setSeen(new Set(seen).add(view));
   return (
-    <section className="pane hg" aria-label={t('Large file')} ref={paneRef}>
-      <FileBar s={s} />
-      <Progress s={s} />
+    <section className="pane hg" aria-label={t('Viewer')} ref={paneRef}>
       <ViewBar s={s} />
       <div
         className={`view ${PRIVATE}`}
@@ -695,6 +693,7 @@ function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | 
 
 export default function HugeTool({ portal }: { portal: Portal }) {
   const [s] = useState(() => current);
+  const t = useT();
   // The tool's own status bar (pages left keep theirs in the document, hidden).
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const paneRef = useCallback((el: HTMLElement | null) => {
@@ -712,6 +711,11 @@ export default function HugeTool({ portal }: { portal: Portal }) {
   if (!s || s.closed) return null;
   return (
     <>
+      <section className="pane hg-in" aria-label={t('Large file')}>
+        <FileBar s={s} />
+        <Progress s={s} />
+        <InputView s={s} />
+      </section>
       <HugePane s={s} paneRef={paneRef} />
       <StatusPortal s={s} bar={bar} portal={portal} />
     </>

@@ -55,7 +55,8 @@ test('a paste bigger than the editor takes opens in large-file mode; Open in edi
   t.check((await page.evaluate(() => document.querySelector('.hg-file .fname')?.textContent ?? '')).includes('pasted.json'), 'named pasted.json');
   t.check(await page.evaluate(() => !window.__vis('.starts')), 'the empty editor\'s start buttons aren\'t drawn over it');
   // Open in editor: the whole document, in the editor, with every tool.
-  await page.locator('.hg-to-editor:visible').click();
+  await page.locator('.hg-file [aria-label="Input options"]').click();
+  await page.locator('.hg-file [role=menuitem]', { hasText: 'Open in editor' }).click();
   t.assert(await until(page, () => !window.__vis('.hg') && /^Valid JSON(?!.*…)/.test(window.__vis('.sb-l')?.textContent ?? ''), null, { timeout: 30_000 }), 'the editor has it, valid');
   const got = await editorText(page);
   t.check(got === DOC, 'all of it', { got: got?.length, want: DOC.length });

@@ -26,7 +26,7 @@ import { HugeTableView } from './table-view';
 import { HugeGraph } from './graph';
 import { HugeTreeView } from './tree-view';
 import type { Open } from './tree-model';
-import type { HugeNode, HugeSource, IndexState, LineMode, Seg } from './source';
+import type { HugeNode, HugeSource, IndexState, Seg } from './source';
 import type { Editor } from '../engine/editor';
 
 /** Bytes a value may have to be copied (bigger: save it as a file). */
@@ -122,6 +122,8 @@ export class HugeSession {
   readonly ui: HugeStore;
   private tree: HugeTreeView | null = null;
   private lines: HugeLinesView | null = null;
+  /** The document as written (the left pane). */
+  private input: HugeLinesView | null = null;
   private table: HugeTableView | null = null;
   private graph: HugeGraph | null = null;
   private root: HugeNode | null = null;
@@ -132,7 +134,6 @@ export class HugeSession {
   private tableAt: { node: HugeNode | null; path: Seg[] } = { node: null, path: [] };
   private find: StreamFind;
   /** The Format view's mode was chosen (by the user, or once from the file's shape). */
-  private modeSet = false;
   private stopState: () => void;
   private began = performance.now();
   private samples: [number, number][] = [];
@@ -181,7 +182,7 @@ export class HugeSession {
       name: meta.name,
       size: src.size,
       view,
-      mode: 'raw',
+      mode: 'pretty',
       index,
       rate: 0,
       eta: null,
@@ -302,13 +303,14 @@ export class HugeSession {
     })();
     this.tree?.destroy();
     this.lines?.destroy();
+    this.input?.destroy();
     this.table?.destroy();
     this.graph?.destroy();
     this.graph = null;
     this.work?.destroy();
     this.work = null;
     for (const f of this.closers.splice(0)) f();
-    this.tree = this.lines = null;
+    this.tree = this.lines = this.input = null;
     this.table = null;
     if (current === this) setCurrent(null);
     if (store.get().huge === this.viewer) store.set({ huge: null });
@@ -352,6 +354,7 @@ export class HugeSession {
       if (this.root && this.root.at >= 0) {
         this.root = null;
         this.lines?.reload();
+        this.input?.reload();
       }
     }
     if (!this.root) void this.readRoot();
@@ -366,7 +369,7 @@ export class HugeSession {
     // Format view's first lines are there to read). Done before (an edit's state): nothing grew.
     if (ended) {
       if (!wasEnded) this.grow(true);
-    } else if (this.lines && !this.lines.count && this.src.lineCount(this.lines.mode) > 0) this.grow(false);
+    } else if ((this.lines && !this.lines.count && this.src.lineCount(this.lines.mode) > 0) || (this.input && !this.input.count && this.src.lineCount('raw') > 0)) this.grow(false);
     // (Four times as often in the first seconds: the first rows and counts show at once.)
     else if (!this.growTimer) this.growTimer = setTimeout(() => this.grow(false), Math.max(0, (now - this.began < 3000 ? GROW_EVERY / 4 : GROW_EVERY) - (now - this.grewAt)));
   };
@@ -376,8 +379,8 @@ export class HugeSession {
     this.growTimer = 0;
     if (this.dead) return;
     this.grewAt = performance.now();
-    if (!this.modeSet) this.pickMode();
     this.lines?.grow();
+    this.input?.grow();
     this.ui.set({ lines: this.lines?.count ?? this.src.lineCount(this.ui.get().mode) });
     void this.tree?.refreshCounts(all);
     if (all) void this.refreshGraph();
@@ -394,15 +397,6 @@ export class HugeSession {
         }
       }, () => undefined);
     }
-  }
-
-  /** A file of one long line (minified) reads Pretty; one with lines, as written. */
-  private pickMode() {
-    const st = this.src.state();
-    if (st.bytes < Math.min(this.src.size, 64 * 1024) && !st.done && !st.cancelled) return;
-    this.modeSet = true;
-    const mode: LineMode = st.lines <= 1 || st.bytes / Math.max(1, st.lines) > 2000 ? 'pretty' : 'raw';
-    if (mode !== this.ui.get().mode) this.ui.set({ mode, lines: this.src.lineCount(mode) });
   }
 
   /** The huge_opened event, once: when indexing ends, or when the file is closed first. */
@@ -462,13 +456,12 @@ export class HugeSession {
     };
   }
 
+  /** The Format view's lines (the right pane: pretty). */
   mountLines(el: HTMLElement) {
     this.lines?.destroy();
-    if (!this.modeSet) this.pickMode();
     const mode = this.ui.get().mode;
     const lines = (this.lines = new HugeLinesView(el, this.src, mode, this.host.indent, {
-      pick: (at) => void this.pickAt(at),
-      edit: (at) => this.editing && void this.formatEdit(at),
+      pick: (at) => void this.pickAt(at, 'lines'),
       failed: (e) => this.failed(e),
     }));
     this.ui.set({ lines: lines.count });
@@ -477,6 +470,25 @@ export class HugeSession {
     return () => {
       if (this.lines === lines) this.lines = null;
       lines.destroy();
+    };
+  }
+
+  /**
+   * The document as written (the left pane, where the normal tool has its editor): a click selects the value there
+   * (shown in the views), a double click edits the text there.
+   */
+  mountInput(el: HTMLElement) {
+    this.input?.destroy();
+    const input = (this.input = new HugeLinesView(el, this.src, 'raw', this.host.indent, {
+      pick: (at) => void this.pickAt(at, 'input'),
+      edit: (at) => this.editing && void this.formatEdit(at),
+      failed: (e) => this.failed(e),
+    }));
+    if (this.sel) void this.showInput(this.sel.node.at);
+    else input.render(true);
+    return () => {
+      if (this.input === input) this.input = null;
+      input.destroy();
     };
   }
 
@@ -635,13 +647,6 @@ export class HugeSession {
     } else if (q && (view === 'shape' || view === 'convert')) this.find.stop();
   }
 
-  setMode(mode: LineMode) {
-    this.modeSet = true;
-    if (mode === this.ui.get().mode) return;
-    if (this.ui.get().fe) void this.exitFormatEdit(false);
-    this.ui.set({ mode, lines: this.src.lineCount(mode) });
-  }
-
   /** The table's container: `node` at `path`. */
   showTable(node: HugeNode, path: Seg[]) {
     if (node.t < ARR) return;
@@ -674,13 +679,14 @@ export class HugeSession {
 
   // ── Selection ──────────────────────────────────────────────────────────
 
-  private select(node: HugeNode, path: Seg[], from: 'tree' | 'table' | 'lines' | 'graph', at?: number[]) {
+  private select(node: HugeNode, path: Seg[], from: 'tree' | 'table' | 'lines' | 'input' | 'graph', at?: number[]) {
     const sel: { node: HugeNode; path: Seg[]; at?: number[] } = { node, path, ...(at && at.length === path.length && { at }) };
     this.sel = sel;
     // (No index path given (the table, the graph): found from the value's first byte, which says which member.)
     if (!sel.at && path.length) void this.indexPath(node, path).then((x) => x && this.sel === sel && (sel.at = x));
     this.ui.set({ sel: { path: formatPath(path), t: node.t, bytes: node.end < 0 ? -1 : node.end - node.at, count: node.count, partial: !!node.partial, named: typeof path[path.length - 1] === 'string', root: !path.length } });
     if (from !== 'lines' && this.lines) void this.showLine(node.at, false);
+    if (from !== 'input' && this.input) void this.showInput(node.at);
     // The tree follows a choice in the graph (and the graph one elsewhere, when it shows that value).
     if (from === 'graph') void this.src.resolve(path).then((chain) => chain && !this.dead && this.tree?.reveal(chain, null));
     else this.graph?.select(path);
@@ -702,15 +708,15 @@ export class HugeSession {
     return at ? { ...t, at } : t;
   }
 
-  /** A click in the Format view: selects the value there. */
-  private async pickAt(at: number) {
+  /** A click in the Format view or the document as written: selects the value there. */
+  private async pickAt(at: number, from: 'lines' | 'input') {
     const chain = await this.src.locate(at);
     if (this.dead || !chain.length) return;
     const node = chain[chain.length - 1];
     this.select(
       node,
       chain.slice(1).map((n) => n.key as Seg),
-      'lines',
+      from,
       chain.slice(1).map((n) => n.i),
     );
     this.tree?.reveal(chain, null);
@@ -725,6 +731,15 @@ export class HugeSession {
     const k = await this.src.lineOf(lines.mode, Math.max(0, at));
     if (this.dead || this.lines !== lines) return;
     lines.goto(k, hit && lines.mode === 'raw' ? at : -1, true);
+  }
+
+  /** The line of offset `at` in the document as written, shown (not while its text is edited: the window has it). */
+  private async showInput(at: number) {
+    const input = this.input;
+    if (!input || this.fe) return;
+    const k = await this.src.lineOf('raw', Math.max(0, at));
+    if (this.dead || this.input !== input) return;
+    input.goto(k, -1, true);
   }
 
   // ── Find ───────────────────────────────────────────────────────────────
@@ -775,7 +790,10 @@ export class HugeSession {
   private async jumpTo(at: number) {
     const view = this.ui.get().view;
     const q = this.ui.get().find.q;
-    if (view === 'format') return this.showLine(at, true);
+    if (view === 'format') {
+      void this.showInput(at);
+      return this.showLine(at, true);
+    }
     const chain = await this.src.locate(at);
     if (this.dead || !chain.length) return;
     const node = chain[chain.length - 1];
@@ -893,17 +911,16 @@ export class HugeSession {
     return st.error ? { kind: 'error' as const, ...st.error } : null;
   }
 
-  /** Go to error (or the issue, or the first warning): its line in the Format view, as written, marked. */
+  /** Go to error (or the issue, or the first warning): its line in the document as written, marked. */
   async gotoError() {
     const err = this.problem();
     if (!err) return;
-    this.setMode('raw');
-    if (this.ui.get().view !== 'format') this.setView('format');
-    // (The Format view mounts in the next frame.)
-    await new Promise((r) => requestAnimationFrame(r));
-    if (this.dead) return;
-    this.lines?.setError(err.line - 1, err.col - 1);
-    this.lines?.goto(err.line - 1, err.at, true);
+    if (this.fe) return this.fe.goto(err.at);
+    const input = this.input;
+    if (!input) return;
+    input.setError(err.line - 1, err.col - 1);
+    input.goto(err.line - 1, err.at, true);
+    input.el.focus({ preventScroll: true });
   }
 
   // ── Copy and save ──────────────────────────────────────────────────────
@@ -1197,6 +1214,7 @@ export class HugeSession {
       this.ui.set({ table: { ...this.ui.get().table, path: formatPath(tablePath), rows: tn.count, ok: true } });
     }
     this.lines?.reload();
+    this.input?.reload();
     this.ui.set({ lines: this.lines?.count ?? this.src.lineCount(this.ui.get().mode) });
     if (graphPath) void this.refreshGraph(graphPath);
     // Find's matches were places in the document before the edit: searched again.
@@ -1571,9 +1589,7 @@ export class HugeSession {
       await this.editing.settled();
       if (this.dead || this.ui.get().fe || !this.canEdit()) return;
     }
-    if (this.ui.get().view !== 'format') this.setView('format');
-    if (this.ui.get().mode !== 'raw') this.setMode('raw');
-    const pos = at ?? this.lines?.currentAt ?? this.sel?.node.at ?? 0;
+    const pos = at ?? (this.input && this.input.currentAt >= 0 ? this.input.currentAt : this.sel?.node.at) ?? 0;
     this.ui.set({ fe: { id: ++this.feSeq, at: Math.max(0, pos) }, feInfo: null });
   }
 
@@ -1589,11 +1605,12 @@ export class HugeSession {
       this.feTyped = false;
       await this.afterEdit({}, this.sel?.path ?? null);
     }
-    if (at >= 0 && this.lines) {
+    if (at >= 0 && this.input) {
       const k = await this.src.lineOf('raw', at);
-      if (!this.dead && this.lines) this.lines.goto(k, at, true);
+      if (!this.dead && this.input) this.input.goto(k, at, true);
     }
-    if (focus) this.focusView();
+    // (Back to the file as written, where the text was edited.)
+    if (focus) requestAnimationFrame(() => document.querySelector<HTMLElement>('#hg-raw')?.focus({ preventScroll: true }));
   }
 
   /** The window component's hooks (returns how to let go of them). */
@@ -1714,9 +1731,10 @@ export class HugeSession {
       else this.undo('key');
       return true;
     }
-    // The Format view: F2 or Enter edits its text there.
-    if (t?.closest('#hg-format') && !mod && !e.altKey && !e.shiftKey && (e.key === 'F2' || e.key === 'Enter')) {
-      void this.formatEdit();
+    // The file as written, or the Format view: F2 or Enter edits the text there (the Format view's: at its line's value).
+    if (t?.closest('#hg-raw, #hg-format') && !mod && !e.altKey && !e.shiftKey && (e.key === 'F2' || e.key === 'Enter')) {
+      const v = t.closest('#hg-format') ? this.lines : this.input;
+      void this.formatEdit(v && v.currentAt >= 0 ? v.currentAt : undefined);
       return true;
     }
     if (!t?.closest('#hg-tree, #hg-table, #hg-graph') || e.altKey) return false;

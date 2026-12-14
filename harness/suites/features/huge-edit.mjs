@@ -164,7 +164,8 @@ test('huge edit: saved in place through the opened file\'s handle, the file\'s S
       window.showOpenFilePicker = async () => [h];
     }, text);
     await openHuge(t, path);
-    await page.locator('.hg-file .btn', { hasText: 'Open file' }).click();
+    await page.locator('.hg-file [aria-label="Input options"]').click();
+    await page.locator('.hg-file [role=menuitem]', { hasText: 'Open file' }).click();
     t.assert(await until(page, () => /picked\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 15_000 }), 'opened through its handle');
     await selectPath(page, '$.users[2].name');
     await page.keyboard.press('F2');
@@ -378,7 +379,7 @@ test('huge edit: a key typed in the Format view right before another file is ope
   await openHuge(t, path);
   await editFormatAt(page, '"user 7"');
   const want = text.split('\n').findIndex((l) => l.includes('"user 7"')) + 1;
-  await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.hg .vmain')?.textContent ?? ''), want);
+  await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.hg-file')?.textContent ?? ''), want);
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
@@ -423,7 +424,7 @@ test('huge edit: the Restore banner goes on the first edit; while the Format vie
   t.check(await toasted(page, /Leave text editing first/), 'Restore waits for text editing to end', await toasts(page));
   t.check(!!(await page.evaluate(() => window.__vis('.hg-restore'))), 'the banner stays');
   t.check(!(await edited(page)), 'nothing restored');
-  await page.locator('.hg .vmain .btn.primary', { hasText: 'Done' }).click();
+  await page.locator('.hg-file .btn.primary', { hasText: 'Done' }).click();
   await until(page, () => !document.querySelector('.hg-fe'), null);
   // An edit of the user's own: the banner goes, the kept edit isn't spliced in.
   await selectPath(page, '$.users[7].name');
@@ -460,7 +461,7 @@ test('huge edit: while the Format view is edited, the palette\'s edits wait (its
   await editFormatAt(page, '"user 7"');
   // (The caret on the match's line before the keys.)
   const want = text.split('\n').findIndex((l) => l.includes('"user 7"')) + 1;
-  t.assert(await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.hg .vmain')?.textContent ?? ''), want), 'the caret at the match', await page.evaluate(() => window.__vis('.hg .vmain')?.textContent));
+  t.assert(await until(page, (n) => new RegExp(`Ln ${n},`).test(window.__vis('.hg-file')?.textContent ?? ''), want), 'the caret at the match', await page.evaluate(() => window.__vis('.hg-file')?.textContent));
   await page.keyboard.press(`${MOD}+k`);
   await until(page, () => !!document.querySelector('dialog.palette')?.open, null);
   await page.keyboard.type('Delete');
@@ -516,7 +517,7 @@ test('huge edit: typed in the Format view after a byte that isn\'t UTF-8: writte
   await t.open('/');
   await openHuge(t, latin);
   await editFormatAt(page, 'Paris');
-  await until(page, () => /Ln 3,/.test(window.__vis('.hg .vmain')?.textContent ?? ''), null);
+  await until(page, () => /Ln 3,/.test(window.__vis('.hg-file')?.textContent ?? ''), null);
   // (The caret at the match: before "Paris".)
   await page.keyboard.press('Home');
   await page.keyboard.press('End');
@@ -542,16 +543,14 @@ test('huge edit: a broken file: Go to error, F2, the error\'s line in the editor
   await page.locator('.app:visible input[type=file]').setInputFiles(broken);
   t.assert(await until(page, () => /(Invalid|Not strict) JSON/.test(window.__vis('.hg .banner')?.textContent ?? ''), null, { timeout: 15_000 }), 'the error said');
   await page.locator('.hg .banner .btn', { hasText: 'Go to error' }).click();
-  // (Go to error moves the Format view's current line once it has drawn; F2 edits there: under load, pressed
+  // (Go to error moves the file's current line, on the left, once it has drawn; F2 edits there: under load, pressed
   // before that, it opened at line 1 (WebKit night run, load 7).)
-  await until(page, () => (document.querySelector('#hg-format .hg-cur')?.textContent ?? '').includes('"id": 20 "name"'), null, { timeout: 10_000 });
-  await page.locator('#hg-format').focus();
+  await until(page, () => (document.querySelector('#hg-raw .hg-cur')?.textContent ?? '').includes('"id": 20 "name"'), null, { timeout: 10_000 });
+  await page.locator('#hg-raw').focus();
   await page.keyboard.press('F2');
-  t.assert(await until(page, () => /Editing lines .* · Ln 22,/.test(window.__vis('.hg .vmain')?.textContent ?? ''), null, { timeout: 10_000 }), 'editing at the error\'s line', await page.evaluate(() => window.__vis('.hg .vmain')?.textContent));
+  t.assert(await until(page, () => /Ln 22,/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 10_000 }), 'editing at the error\'s line', await page.evaluate(() => window.__vis('.hg-file')?.textContent));
   const shown = await page.evaluate(() => document.querySelector('.hg-fe textarea')?.value ?? '');
   t.check(/"id": 20 "name"/.test(await page.evaluate(() => [...document.querySelectorAll('.hg-fe .ed-body')].map((e) => e.textContent).join(''))) || shown.includes('"id": 20 "name"'), 'the error\'s line is in the editor');
-  const range = await page.evaluate(() => /Editing lines ([\d,]+)–([\d,]+)/.exec(window.__vis('.hg .vmain')?.textContent ?? '')?.slice(1).map((x) => Number(x.replace(/,/g, ''))));
-  t.check(range && range[1] > 122, 'and lines after it', range);
   // The caret at the error: a comma before it fixes it.
   await page.keyboard.type(',');
   await page.keyboard.press('Escape');
@@ -581,11 +580,10 @@ test('huge edit: duplicate names: an edit inside the second of two members named
   await page.keyboard.type('99');
   await page.keyboard.press('Enter');
   await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
+  // (The file as written, on the left.)
   const doc = await page.evaluate(async () => {
-    const tab = window.__vis('.hg [role=tab][aria-controls=hg-format]');
-    tab?.click();
     await new Promise((r) => setTimeout(r, 300));
-    return document.querySelector('#hg-format')?.textContent ?? '';
+    return document.querySelector('#hg-raw')?.textContent ?? '';
   });
   t.check(/"a": \{"x": 1\}.*"a": \{"x": 99\}/s.test(doc), 'the second a\'s x is 99, the first unchanged', doc.slice(0, 200));
 });
@@ -712,7 +710,7 @@ for (const [name, opts] of [
 const feGutter = (page) => page.evaluate(() => [...document.querySelectorAll('.hg-fe .ed-gl > div')].map((d) => Number(d.textContent)));
 const feText = (page) => page.evaluate(() => document.querySelector('.hg-fe .ed textarea')?.value ?? '');
 
-/** The Format view (As written), at the line of `needle`, then editing its text there (F2): the caret at that line's start. */
+/** The Format view at the line of `needle` (Find), then editing the file's text there (F2): the caret at that line's value. */
 async function editFormatAt(page, needle) {
   // (A phone has the views in a drop-down.)
   await page.evaluate(() => {
@@ -731,7 +729,7 @@ async function editFormatAt(page, needle) {
   await page.locator('#hg-format').focus();
   await page.keyboard.press('F2');
   // (Its keys once the editor has them.)
-  await until(page, () => !!document.activeElement?.closest('.hg-fe') && /Editing lines/.test(window.__vis('.hg .vmain')?.textContent ?? ''), null, { timeout: 10_000 });
+  await until(page, () => !!document.activeElement?.closest('.hg-fe') && /Ln [\d,]+, Col/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 10_000 });
 }
 
 test('huge edit: the Format view\'s text edited in place: numbered as the file, typing one change, undo, the error marked', async (t) => {
@@ -743,7 +741,7 @@ test('huge edit: the Format view\'s text edited in place: numbered as the file, 
   const nums = await feGutter(page);
   const want = lineOf('"user 120"');
   t.check(nums.length > 0 && nums.includes(want) && Math.min(...nums) > 1, 'the gutter numbers the file\'s lines', `${want} in ${nums.slice(0, 3)}…`);
-  t.check(new RegExp(`Ln ${want.toLocaleString('en-US')}, Col 1`).test(await page.evaluate(() => window.__vis('.hg .vmain')?.textContent ?? '')), 'the caret at that line', await page.evaluate(() => window.__vis('.hg .vmain')?.textContent));
+  t.check(new RegExp(`Ln ${want.toLocaleString('en-US')}, Col`).test(await page.evaluate(() => window.__vis('.hg-file')?.textContent ?? '')), 'the caret at that line', await page.evaluate(() => window.__vis('.hg-file')?.textContent));
   // Typing at the end of the name: one change (joined), the document has it.
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
@@ -800,7 +798,8 @@ test('huge edit: typed in the Format view, saved in place: the file\'s SHA-256 i
       window.showOpenFilePicker = async () => [h];
     }, text);
     await openHuge(t, path);
-    await page.locator('.hg-file .btn', { hasText: 'Open file' }).click();
+    await page.locator('.hg-file [aria-label="Input options"]').click();
+    await page.locator('.hg-file [role=menuitem]', { hasText: 'Open file' }).click();
     t.assert(await until(page, () => /typed\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 15_000 }), 'opened through its handle');
     await editFormatAt(page, '"user 7"');
     await page.keyboard.press('End');
@@ -841,10 +840,11 @@ test('huge edit: lines with bytes that aren\'t UTF-8 indented in the Format view
       window.showOpenFilePicker = async () => [h];
     }, bytes);
     await openHuge(t, path);
-    await page.locator('.hg-file .btn', { hasText: 'Open file' }).click();
+    await page.locator('.hg-file [aria-label="Input options"]').click();
+    await page.locator('.hg-file [role=menuitem]', { hasText: 'Open file' }).click();
     t.assert(await until(page, () => /latin\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 15_000 }), 'opened through its handle');
     await editFormatAt(page, 'caf');
-    await until(page, () => /Ln 2,/.test(window.__vis('.hg .vmain')?.textContent ?? ''), null);
+    await until(page, () => /Ln 2,/.test(window.__vis('.hg-file')?.textContent ?? ''), null);
     await page.keyboard.press('Home');
     await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('Shift+End');
@@ -894,9 +894,8 @@ test('huge edit: duplicate names: a value found with Find, deleted; a value inse
   await page.keyboard.press('Delete');
   await until(page, () => /Edited · 2 changes/.test(window.__vis('.hg-edited')?.textContent ?? ''), null);
   const doc = await page.evaluate(async () => {
-    window.__vis('.hg [role=tab][aria-controls=hg-format]')?.click();
     await new Promise((r) => setTimeout(r, 300));
-    return document.querySelector('#hg-format')?.textContent ?? '';
+    return document.querySelector('#hg-raw')?.textContent ?? '';
   });
   t.check(/"a": \{"v": 1\}.*"a": \{\s*"n": 3\s*\}/s.test(doc), 'the first "a" as it was; the second has n, not v', doc.slice(0, 200));
 });
@@ -1191,7 +1190,8 @@ test('huge edit: Undo on "Discarded" clicked while saving in place: said plainly
         window.showOpenFilePicker = async () => [window.__h];
       });
       await openHuge(t, path);
-      await page.locator('.hg-file .btn', { hasText: 'Open file' }).click();
+      await page.locator('.hg-file [aria-label="Input options"]').click();
+      await page.locator('.hg-file [role=menuitem]', { hasText: 'Open file' }).click();
       t.assert(await until(page, () => /own-40mb\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 30_000 }), 'opened through its handle');
     };
     await page.evaluate(async () => {

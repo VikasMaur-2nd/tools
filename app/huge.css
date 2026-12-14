@@ -1,15 +1,52 @@
 /* Huge-file mode (components/huge/HugeTool.tsx): loaded with it, only when a file too big for the editor opens. */
 
-/* The large file takes the whole tool: no editor, no splitter, no Compare column. */
-html[data-huge] .panes {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+/*
+ * The large file in the tool's two panes, as the normal path lays them out: the document as written where the
+ * editor is, the views where the viewer is, the same splitter between (rows on phones). No Compare column.
+ */
+html[data-huge] .panes > .hg-in {
+  grid-area: 1 / 1;
+}
+
+html[data-huge] .panes > .split {
+  grid-area: 1 / 2;
+}
+
+html[data-huge] .panes > .hg {
+  grid-area: 1 / 3;
+}
+
+@media (max-width: 760px) {
+  html[data-huge] .panes > .split {
+    grid-area: 2 / 1;
+  }
+  html[data-huge] .panes > .hg {
+    grid-area: 3 / 1;
+  }
+}
+
+.hg-in {
+  border-right: 0;
+}
+
+.hg-inbody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.hg-inbody > .cv {
+  flex: 1;
+}
+
+.hg-inbody > .cv[hidden] {
+  display: none;
 }
 
 html[data-huge] .pane-ed,
 html[data-huge] .pane-cmp,
 html[data-huge] .pane-view,
-html[data-huge] .split,
 html[data-huge] .watermark,
 html[data-huge] .starts,
 html[data-huge] .statusbar > .sb-l:not(.hg-sb),
@@ -957,6 +994,7 @@ html[data-huge] .statusbar .cursor {
 /* Text buttons without an icon ("From selected", Shape's "Read again" and "Stop"): narrow toolbars squeeze text
    buttons to icon size (globals.css), which would cut these words off. */
 .hg .hg-gwhere > .btn:not(.icon),
+.hg-in .hg-gwhere > .btn:not(.icon),
 .hg .hs-bar > .btn:not(.icon) {
   width: auto;
   padding: 0 8px;
@@ -1034,7 +1072,8 @@ html[data-huge] .statusbar .cursor {
 }
 
 /* (Text buttons without an icon keep their words in narrow toolbars: see .hg-gwhere's.) */
-.hg .hg-txtbtn {
+.hg .hg-txtbtn,
+.hg-in .hg-txtbtn {
   width: auto;
   padding: 0 8px;
 }
@@ -1363,7 +1402,7 @@ html[data-huge] .statusbar .cursor {
 }
 
 /* The Format view's text, edited (components/huge/HugeFormatEdit.tsx): the normal editor, filling the view. */
-.hg > .view > .hg-fe {
+.hg-inbody > .hg-fe {
   display: flex;
   flex: 1;
   flex-direction: column;

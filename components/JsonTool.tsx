@@ -968,7 +968,8 @@ function CompareHost() {
 function Splitter() {
   const split = useUI((s) => s.settings.split);
   const splitCmp = useUI((s) => s.settings.splitCmp);
-  const comparing = useUI((s) => paired(s.settings.view));
+  // (Not while a large file is open: it has no Compare column.)
+  const comparing = useUI((s) => paired(s.settings.view) && !s.huge);
   const vertical = () => matchMedia('(max-width: 760px)').matches;
   // Normal: editor vs viewer. Compare and Schema: both editors vs the differences or errors panel.
   const [lo, hi, cur, prop] = comparing ? [0.4, 0.85, splitCmp, '--split-c'] : [0.2, 0.8, split, '--split'];
@@ -1270,7 +1271,8 @@ export default function JsonTool({ preset, langs }: { preset?: EnginePreset; /**
   const ed2Ref = useRef<HTMLDivElement>(null);
   const cmpRef = useRef<HTMLDivElement>(null);
   const schRef = useRef<HTMLDivElement>(null);
-  const comparing = useUI((s) => paired(s.settings.view));
+  // (Not while a large file is open: it has no Compare column.)
+  const comparing = useUI((s) => paired(s.settings.view) && !s.huge);
   const empty = useUI((s) => s.empty);
 
   // Every [data-tip] in the tool, shown above panes, dialogs and fullscreen views (loaded once the page is idle).

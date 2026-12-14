@@ -113,15 +113,16 @@ test('huge mode: tree pages of 1,000, Show next, Go to index, keys, copy value a
   t.check(rows.length > 0, 'rows drawn');
 });
 
-test('huge mode: Format view reads lines as they come into view; a one-line file opens Pretty; Go to line', async (t) => {
+test('huge mode: the views are Pretty on the right, the file as written on the left (two panes, as the normal tool); Go to line', async (t) => {
   const { page } = t;
   await t.open('/');
   await openHuge(t, minified);
   await waitIndexed(page);
   await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-format]')?.click());
   t.assert(await loaded(page, '#hg-format'), 'lines read');
-  const mode = await page.evaluate(() => window.__vis('.hg [role=radio][aria-checked=true]')?.textContent);
-  t.check(mode === 'Pretty', 'a one-line file opens Pretty', mode);
+  // (The two panes side by side, the splitter between.)
+  const boxes = await page.evaluate(() => ['.hg-in', '.panes > .split', '.hg'].map((q) => { const r = window.__vis(q)?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.width)] : null; }));
+  t.check(boxes.every(Boolean) && boxes[0][0] < boxes[1][0] && boxes[1][0] < boxes[2][0] && boxes[0][1] > 300 && boxes[2][1] > 300, 'the file on the left, the views on the right, the splitter between', boxes);
   const first = await page.evaluate(() => [...window.__vis('#hg-format').querySelectorAll('.cv-l')].slice(0, 3).map((l) => l.textContent));
   t.check(first[0] === '1{' && /^2\s+"users": \[$/.test(first[1]), 'pretty lines with numbers', first);
   await page.locator('#hg-format').focus();
@@ -131,9 +132,8 @@ test('huge mode: Format view reads lines as they come into view; a one-line file
   await page.locator('.hg-ask input').press('Enter');
   t.check(await until(page, () => document.querySelector('#hg-format .hg-cur .cv-n')?.textContent === '2000', null), 'line 2,000 is current and in view');
   t.check(await loaded(page, '#hg-format'), 'its lines read');
-  // As written: one long line, cut, saying how much more.
-  await page.locator('.hg [role=radio]', { hasText: 'As written' }).click();
-  t.check(await until(page, () => /more$/.test(window.__vis('#hg-format .cv-l')?.textContent ?? ''), null, { timeout: 8000 }), 'the line is cut and says how much more', await page.evaluate(() => window.__vis('#hg-format .cv-l')?.textContent?.slice(-30)));
+  // As written, on the left: one long line, cut, saying how much more.
+  t.check(await until(page, () => /more$/.test(window.__vis('#hg-raw .cv-l')?.textContent ?? ''), null, { timeout: 8000 }), 'the line is cut and says how much more', await page.evaluate(() => window.__vis('#hg-raw .cv-l')?.textContent?.slice(-30)));
 });
 
 test('huge mode: Find streams matches, steps through them, and $.path goes to a value', async (t) => {
@@ -202,7 +202,7 @@ test('huge mode: a file with a problem says what and where, as the normal path, 
   const banner = await until(page, () => window.__vis('.hg .banner.warn')?.textContent, null);
   t.check(/Not strict JSON/.test(banner ?? '') && /Ln 329, Col 14: Unexpected extra comma/.test(banner ?? ''), 'the issue and its place', banner);
   await page.locator('.hg .banner.warn .btn').click();
-  t.check(await until(page, () => document.querySelector('#hg-format .hg-cur .cv-n')?.textContent === '329', null), 'Go to error shows line 329 as written', await page.evaluate(() => document.querySelector('#hg-format .hg-cur')?.textContent));
+  t.check(await until(page, () => document.querySelector('#hg-raw .hg-cur .cv-n')?.textContent === '329', null), 'Go to error shows line 329 as written, on the left', await page.evaluate(() => document.querySelector('#hg-raw .hg-cur')?.textContent));
   const sb = await status(page);
   t.check(/Ln 329, Col 14/.test(sb), 'the status bar says it too', sb);
 });
@@ -217,7 +217,7 @@ test('huge mode: several top-level values are a list, with the normal path\'s no
   await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-tree]')?.click());
   t.check(await until(page, () => /\[3\]/.test(window.__vis('#hg-tree .tv-r')?.textContent ?? ''), null), 'the root lists the three values', await page.evaluate(() => window.__vis('#hg-tree .tv-r')?.textContent));
   await page.locator('.hg .banner.warn .btn').click();
-  t.check(await until(page, () => document.querySelector('#hg-format .hg-errl .cv-n')?.textContent === '1' && !!document.querySelector('#hg-format .hg-errc'), null), 'Go to error marks where the second value starts', await page.evaluate(() => document.querySelector('#hg-format .hg-cur')?.textContent));
+  t.check(await until(page, () => document.querySelector('#hg-raw .hg-errl .cv-n')?.textContent === '1' && !!document.querySelector('#hg-raw .hg-errc'), null), 'Go to error marks where the second value starts', await page.evaluate(() => document.querySelector('#hg-raw .hg-cur')?.textContent));
 });
 
 test('huge mode: progress while indexing, browse meanwhile, Cancel', async (t) => {
