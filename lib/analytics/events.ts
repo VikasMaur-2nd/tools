@@ -12,7 +12,7 @@
  */
 
 /** `link`: a link carrying the document; `link_url`: a link naming a URL to fetch it from; `handoff`: sent by the page that opened the tab (lib/link.ts). */
-const INPUT_SOURCES = ['paste', 'paste_button', 'file', 'drop', 'launch', 'url', 'link', 'link_url', 'handoff', 'sample'] as const;
+const INPUT_SOURCES = ['paste', 'paste_button', 'file', 'drop', 'launch', 'url', 'link', 'link_url', 'handoff', 'sample', 'restore'] as const;
 export type InputSource = (typeof INPUT_SOURCES)[number];
 const FILE_KIND_LIST = ['json', 'jsonl', 'geojson', 'har', 'map', 'txt', 'log', 'csv', 'tsv', 'yaml', 'xml', 'toml', 'other', 'none'] as const;
 export type FileKind = (typeof FILE_KIND_LIST)[number];

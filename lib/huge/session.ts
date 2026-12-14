@@ -41,6 +41,8 @@ import type { Editor } from '../engine/editor';
 export const COPY_MAX = 16 * 1024 * 1024;
 /** Format input and Minify input in place: documents up to this size (bytes; bigger: Convert writes a copy). */
 export const FORMAT_MAX = 64 * 1024 * 1024;
+/** Documents kept for the next visit up to this (bytes; the editor's MAX_PERSIST, in characters). */
+const KEEP_MAX = 2_500_000;
 /** How often the views re-read counts that grow while indexing (ms). */
 const GROW_EVERY = 1000;
 
@@ -62,6 +64,8 @@ export interface HugeHost {
   readonly code: CodeView;
   /** Convert's target chosen here, kept as the normal tool's setting. */
   setConvertTarget(target: string): void;
+  /** The document as it is now, kept for the next visit as the editor's is (null: too big to keep). */
+  keepDoc(text: string | null, name: string): void;
   /** The Format view's output style chosen here, kept as the normal tool's settings (minify, escape). */
   setOutputStyle(style: OutputStyle): void;
   /** The normal Format view's JSON highlighter (rows that may start inside a string), for the minified outputs. */
@@ -413,11 +417,11 @@ export class HugeSession {
     live: () => !this.dead,
     text: () => this.wholeText(),
     compared: () => (!this.dead && this.ui.get().view === 'compare' ? this.ui.get().cmpText : null),
+    // (Sort keys too: the setting changed with it, made again when it did.)
     style: (style) => {
-      if (!this.dead && style !== this.ui.get().style) {
-        this.ui.set({ style, conv: { ...this.ui.get().conv, error: null, note: null } });
-        void this.runConvert();
-      }
+      if (this.dead) return;
+      if (style !== this.ui.get().style) this.ui.set({ style, conv: { ...this.ui.get().conv, error: null, note: null } });
+      void this.runConvert();
     },
     target: (target) => {
       const c = this.ui.get().conv;
@@ -434,6 +438,18 @@ export class HugeSession {
       this.setView('compare');
     },
   };
+
+  private keepTimer = 0;
+  /** The document kept for the next visit (as the editor keeps its own), once edits rest: when small enough (KEEP_MAX). */
+  private keepSoon() {
+    clearTimeout(this.keepTimer);
+    this.keepTimer = window.setTimeout(() => {
+      if (this.dead) return;
+      const name = this.ui.get().name;
+      if ((this.src.state().docSize ?? this.src.size) > KEEP_MAX) return this.host.keepDoc(null, name);
+      void this.wholeText().then((text) => !this.dead && this.host.keepDoc(text, name));
+    }, 500);
+  }
 
   /** The document's text now, what's typed included, read whole (null: over CONVERT_MAX, closed, or unreadable). */
   private async wholeText(): Promise<string | null> {
@@ -460,6 +476,7 @@ export class HugeSession {
     window.removeEventListener('beforeunload', this.onUnload);
     clearTimeout(this.growTimer);
     clearTimeout(this.typedTimer);
+    clearTimeout(this.keepTimer);
     // What's typed in the Format view goes first, the newest key too; then closing keeps the edits not kept yet, and
     // ends the core's worker. Replaced by another document with unsaved edits: they are said kept once they are, and
     // offered when the file is opened again.
@@ -550,6 +567,7 @@ export class HugeSession {
         // (Read: its text editable on the left, and Convert's output can be made.)
         this.autoEdit();
         if (this.ui.get().view === 'convert') void this.runConvert();
+        this.keepSoon();
       }
     } else if ((this.lines && !this.lines.count && this.src.lineCount(this.lines.mode) > 0) || (this.input && !this.input.count && this.src.lineCount('raw') > 0)) this.grow(false);
     // (Four times as often in the first seconds: the first rows and counts show at once.)
@@ -1438,6 +1456,7 @@ export class HugeSession {
     if (text) await this.fe?.reload();
     // Convert's output was of the document before: converted again (when it shows).
     this.ui.set({ docVer: this.ui.get().docVer + 1 });
+    this.keepSoon();
     if (this.ui.get().view === 'schema') void this.feedSchema(true);
     if (this.outShown()) void this.runConvert();
   }
@@ -1618,14 +1637,16 @@ export class HugeSession {
   /** Convert's target: one of the normal path's (kept as its setting is), or 'file' (streamed whole-file commands). */
   /** Convert's output, or the Format view's minified ones, shows (made again after an edit). */
   private outShown() {
-    const u = this.ui.get();
-    return u.view === 'convert' || (u.view === 'format' && u.style !== 'pretty');
+    return this.ui.get().view === 'convert' || this.outTarget().startsWith(':');
   }
 
-  /** What the output view shows: Convert's target, or the Format view's style (':minify', ':string'). */
+  /**
+   * What the output view shows: Convert's target, or the Format view's style (':minify', ':string'; ':pretty' with
+   * keys sorted, the setting: the document's own lines aren't sorted).
+   */
   private outTarget() {
     const u = this.ui.get();
-    return u.view === 'format' && u.style !== 'pretty' ? `:${u.style}` : u.conv.target;
+    return u.view === 'format' && (u.style !== 'pretty' || store.get().settings.sortKeys) ? `:${u.style}` : u.conv.target;
   }
 
   /** The Format view's output: pretty (the document's lines), minified, or as one JSON string (Pretty, Minify, String). */
@@ -1672,7 +1693,7 @@ export class HugeSession {
     const size = st.docSize ?? this.src.size;
     const set = store.get().settings;
     const opts = { rootName: set.rootName, tsStyle: set.tsStyle, csharpLib: set.csharpLib, flat: set.flat };
-    const styled = target === ':minify' || target === ':string';
+    const styled = target.startsWith(':');
     const key = `${target}:${this.ui.get().docVer}:${JSON.stringify(opts)}:${set.sortKeys}:${st.done}`;
     if (key === this.convKey) return;
     this.convKey = key;
@@ -1701,7 +1722,7 @@ export class HugeSession {
       if (seq !== this.convSeq) return;
       if (bad?.length) return show({ error: invalid });
       if (styled) {
-        const f = await reformatOff({ text, indent: '', sortKeys: set.sortKeys, escape: target === ':string', lines: st.jsonl || st.multi });
+        const f = await reformatOff({ text, indent: target === ':pretty' ? this.host.indent : '', sortKeys: set.sortKeys, escape: target === ':string', lines: st.jsonl || st.multi });
         return f.out === null ? show({ error: invalid }) : show({}, f.out);
       }
       const r = await convertOff({ text, target, opts, lines: st.jsonl || st.multi });

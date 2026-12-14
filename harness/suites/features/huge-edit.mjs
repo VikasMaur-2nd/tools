@@ -1284,6 +1284,39 @@ test('huge edit: Share copies a link of the large file\'s document; the link ope
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
 
+// Kept for the next visit, as the editor's document is: a large file small enough (2.5 MB) opens again on reload,
+// with its edits.
+test('huge edit: the document is kept for the next visit; a reload opens it again with its edits', async (t) => {
+  const { page } = t;
+  const small = join(dir, 'keep-me.json');
+  writeFileSync(small, JSON.stringify({ kept: 1, list: [1, 2, 3] }, null, 2));
+  await t.open('/');
+  await openHuge(t, small);
+  t.assert(await until(page, () => !!document.querySelector('.hg-fe:not(.hg-fe-wait) .ed textarea'), null, { timeout: 20_000 }), 'the editor opened');
+  await page.locator('.hg-fe .ed-hl > div').nth(1).click({ position: { x: 5, y: 8 } });
+  await page.keyboard.press('End');
+  await page.keyboard.type(' "added": true,');
+  await until(page, () => /Edited/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 });
+  t.check(await until(page, () => (localStorage.getItem('jf:doc') ?? '').includes('"added": true'), null, { timeout: 10_000 }), 'kept with the edit', await page.evaluate(() => (localStorage.getItem('jf:doc') ?? '').slice(0, 60)));
+  await page.reload();
+  t.check(await until(page, () => !!window.__vis('.hg') && /keep-me\.json/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 20_000 }), 'reloaded: large-file mode, its name');
+  t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').includes('"added": true'), null, { timeout: 20_000 }), 'with its edit');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
+// Sort keys (the setting) in large-file mode's Format view: its output sorted, made as the normal path's.
+test('huge edit: Sort keys sorts the Format view\'s output', async (t) => {
+  const { page } = t;
+  const unsorted = join(dir, 'unsorted.json');
+  writeFileSync(unsorted, JSON.stringify({ b: 1, a: { d: 2, c: 3 } }, null, 2));
+  await t.open('/');
+  await openHuge(t, unsorted);
+  await page.locator('.hg .vicons').getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Sort keys' }).click();
+  t.check(await until(page, () => /\{\s*"a": \{\s*"c": 3,\s*"d": 2\s*\},\s*"b": 1\s*\}/.test((document.querySelector('#hg-format-out .cv-rows')?.innerText ?? '').replace(/^\d+$/gm, '')), null, { timeout: 15_000 }), 'sorted', await page.evaluate(() => document.querySelector('#hg-format-out .cv-rows')?.innerText?.slice(0, 120)));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
 // The Format view's output style, as the normal path's: Minify and String made from the document (copied, downloaded),
 // kept as the setting; Pretty shows its lines again.
 test('huge edit: the Format view shows Minify and String output, copied and downloaded; Pretty again', async (t) => {

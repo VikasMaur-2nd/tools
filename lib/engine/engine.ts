@@ -405,6 +405,8 @@ export class Engine {
   private huge: HugeHook | null = null;
 
   constructor(els: EngineEls, options: EngineOptions = {}) {
+    /** A kept document too big for the editor: opened in large-file mode once the tool is ready. */
+    let restoreHuge: string | null = null;
     this.els = els;
     this.persistEnabled = !options.preserveDocument;
     this.settings = this.saved = loadSettings();
@@ -487,7 +489,9 @@ export class Engine {
     // page replaces it with its own sample at once, so it isn't parsed there.
     if (!options.preserveDocument) {
       const saved = read(KEYS.doc);
-      if (saved && !this.ed.text) this.ed.init(saved);
+      // (Kept from a visit when it was large-file mode's: there again, once this is ready.)
+      if (saved && !this.ed.text && saved.length > editorLimit()) restoreHuge = saved;
+      else if (saved && !this.ed.text) this.ed.init(saved);
       // What the saved document is read as, kept with it: also when the editor already holds it (a tool mounted
       // again keeps its text, and adopts it).
       if (saved && this.ed.length === saved.length && this.ed.text === saved) this.inFmt = formatOf(read(KEYS.fmt));
@@ -515,6 +519,7 @@ export class Engine {
     store.set({ ready: true });
     // A large file left open on this page, when the tool was left: back, as the editor's document is.
     this.huge = takeHuge(this);
+    if (restoreHuge !== null && !this.hugeLive()) void this.loadFile(new File([restoreHuge], read(KEYS.file) ?? 'document.json', { type: 'application/json' }), 'restore');
     // Tests and timing scripts wait for this instead of guessing when the tool answers input.
     performance.mark('tk:engine');
     watchPastes();
@@ -1517,6 +1522,18 @@ export class Engine {
 
   // ── AI agents (WebMCP tools, lib/webmcp) ───────────────────────────────
 
+  /** Large-file mode's document, kept for the next visit as the editor's is (lib/huge/session.ts keepDoc). */
+  private hugeKept: { text: string; name: string } | null = null;
+
+  /**
+   * Large-file mode's document as it is now, to keep for the next visit (null: too big to keep, MAX_PERSIST).
+   * Kept when the page is left, or soon.
+   */
+  keepDoc(text: string | null, name: string) {
+    this.hugeKept = text !== null && text.length <= MAX_PERSIST ? { text, name } : null;
+    this.persistNow();
+  }
+
   /** Large-file mode is open (its hook answers). */
   private hugeLive() {
     return !!this.huge?.live();
@@ -2516,7 +2533,7 @@ export class Engine {
     this.markOutput = true;
     // Too big for the editor (see editorLimit): huge-file mode reads it a window at a time (lib/huge, loaded only now).
     // (A .gz file is decompressed there too: to the editor when it is small.)
-    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(CONVERTED_NAME.test(f.name)) || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (this.huge = h ?? this.huge), () => this.toast(`Couldn't read ${f.name}`, 'err'));
+    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(CONVERTED_NAME.test(f.name)) || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (h && ((this.hugeKept = null), (this.huge = h))), () => this.toast(`Couldn't read ${f.name}`, 'err'));
     // A big file shows it is being opened while it is read too.
     const before = store.get().status;
     let reading: Status | null = null;
@@ -3084,7 +3101,9 @@ export class Engine {
       this.presetting = !!r.csv;
       if (r.csv) this.setSettings({ csvHeader: r.csv.header, csvTypes: r.csv.types });
       this.presetting = false;
-      this.load(pretty ?? a.text, a.name, true, pretty === null, undefined, format, r.csv?.delimiter);
+      // (Too big for the editor: large-file mode, as a file that size.)
+      if (a.text.length > editorLimit(format !== 'json')) void this.loadFile(new File([a.text], a.name ?? `shared.${format === 'json' ? 'json' : format}`, { type: 'text/plain' }), source(r.a!));
+      else this.load(pretty ?? a.text, a.name, true, pretty === null, undefined, format, r.csv?.delimiter);
     }
     const view = r.view ?? (b ? 'compare' : undefined);
     // (With the Schema view, b is the schema: its editor takes it, with its options.)
@@ -4798,6 +4817,14 @@ export class Engine {
   private persist(pending: Engine['pendingLoad']) {
     clearTimeout(this.persistTimer);
     if (!this.persistEnabled) return;
+    // (Large-file mode: its document as it last told, when small enough to keep; else nothing.)
+    if (this.hugeLive()) {
+      const k = this.hugeKept;
+      write(KEYS.doc, k?.text ?? null);
+      write(KEYS.file, k?.name ?? null);
+      write(KEYS.fmt, null);
+      return;
+    }
     const p = pending?.persist && pending.text.length <= MAX_PERSIST ? pending : null;
     const n = p ? p.text.length : this.ed.length;
     const keep = n > 0 && n <= MAX_PERSIST;

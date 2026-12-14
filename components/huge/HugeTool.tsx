@@ -17,7 +17,7 @@ import { HUGE_VIEWS, type HugeStore, type HugeUI, type HugeView } from '@/lib/hu
 import { store, useUI } from '@/lib/engine/store';
 import type { Portal } from '@/lib/huge/kit';
 import { Icon, type IconName } from '../icons';
-import { MHead, MItem, MSep, Menu } from '../menu';
+import { MCheck, MHead, MItem, MSep, Menu, WrapItem } from '../menu';
 import ShapeView from './HugeShape';
 import { CloseConfirm, EditBoxView, EditButtons, EditMenu, RestoreBar, SaveAsk, TextDialog } from './HugeEdit';
 import FormatEditView from './HugeFormatEdit';
@@ -188,7 +188,8 @@ function ViewBar({ s }: { s: HugeSession }) {
   const findOpen = useHuge(s.ui, (u) => u.find.open);
   const t = useT();
   const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl+';
-  const styled = useHuge(s.ui, (u) => u.view === 'format' && u.style !== 'pretty');
+  const sorted = useUI((u) => u.settings.sortKeys);
+  const styled = useHuge(s.ui, (u) => u.view === 'format' && (u.style !== 'pretty' || sorted));
   const browse = (view === 'format' && !styled) || view === 'tree' || view === 'table';
   const find = <IconBtn icon="search" label={`${t('Find')}${t(' · ')}${mod}F`} on={findOpen} onClick={() => (findOpen ? s.closeFind() : s.openFind())} />;
   return (
@@ -203,6 +204,11 @@ function ViewBar({ s }: { s: HugeSession }) {
         {view === 'format' && <OutputStyle s={s} />}
       </div>
       {(view === 'convert' || styled) && <ConvertIcons s={s} />}
+      {styled && (
+        <Menu label="More options">
+          {() => <FormatItems />}
+        </Menu>
+      )}
       {view === 'graph' && <GraphIcons s={s} find={find} />}
       {browse && (
         <div className="vicons">
@@ -212,6 +218,7 @@ function ViewBar({ s }: { s: HugeSession }) {
           <Menu label="More options">
             {(close) => (
               <>
+                {view === 'format' && <FormatItems />}
                 <MHead>Large file</MHead>
                 <MItem label={view === 'format' ? 'Go to line…' : view === 'table' ? 'Go to row…' : 'Go to path…'} keys="mod+G" onClick={() => s.openAsk()} close={close} />
                 {view !== 'format' && (
@@ -511,6 +518,19 @@ function ConvertPick({ s }: { s: HugeSession }) {
   );
 }
 
+/** The Format view's options in its menu, as the normal path's: Sort keys (its output, sorted), Wrap lines. */
+function FormatItems() {
+  const sortKeys = useUI((u) => u.settings.sortKeys);
+  return (
+    <>
+      <MHead>Format</MHead>
+      <MCheck label="Sort keys" checked={sortKeys} onClick={() => act((e) => e.setFormat({ sortKeys: !sortKeys }))} />
+      <WrapItem />
+      <MSep />
+    </>
+  );
+}
+
 /** The Format view's output style, as the normal path's: Pretty (the document's lines), Minify, String. */
 function OutputStyle({ s }: { s: HugeSession }) {
   const style = useHuge(s.ui, (u) => u.style);
@@ -801,7 +821,8 @@ function CaretMarker({ s }: { s: HugeSession }) {
 
 function HugePane({ s, paneRef }: { s: HugeSession; paneRef: (el: HTMLElement | null) => void }) {
   const view = useHuge(s.ui, (u) => u.view);
-  const styled = useHuge(s.ui, (u) => u.style !== 'pretty');
+  const sorted = useUI((u) => u.settings.sortKeys);
+  const styled = useHuge(s.ui, (u) => u.style !== 'pretty' || sorted);
   const t = useT();
   // Views are made the first time they are shown, then kept (their place, what is open).
   const [seen, setSeen] = useState<Set<HugeView>>(() => new Set([view]));
