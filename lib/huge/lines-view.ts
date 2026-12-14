@@ -74,7 +74,6 @@ export class HugeLinesView {
     this.sc = new kit.Scroll(el);
     el.addEventListener('scroll', this.onScroll, { passive: true });
     el.addEventListener('click', this.onClick);
-    el.addEventListener('dblclick', this.onDouble);
     this.ro = new ResizeObserver(() => this.render(true));
     this.ro.observe(el);
     this.fit();
@@ -85,7 +84,6 @@ export class HugeLinesView {
     this.lines.reset();
     this.el.removeEventListener('scroll', this.onScroll);
     this.el.removeEventListener('click', this.onClick);
-    this.el.removeEventListener('dblclick', this.onDouble);
     this.ro.disconnect();
     this.sc.destroy();
     cancelAnimationFrame(this.raf);
@@ -306,13 +304,6 @@ export class HugeLinesView {
     return this.src.atOf ? this.src.atOf(line, col) : line.at + col;
   }
 
-  private onDouble = (e: MouseEvent) => {
-    const r = (e.target as HTMLElement).closest('.cv-l[data-l]') as HTMLElement | null;
-    if (!r || this.mode !== 'raw' || !this.ev.edit) return;
-    const at = this.atIn(r, Number(r.dataset.l), e.clientX);
-    if (at >= 0) this.ev.edit(at);
-  };
-
   /** The current line's start (where editing the text begins from the keyboard), or -1. */
   get currentAt(): number {
     const k = this.cur >= 0 ? this.cur : this.topLine;
@@ -331,6 +322,9 @@ export class HugeLinesView {
       const col = Math.max(0, Math.min(line.text.length - 1, Math.floor((e.clientX - c.getBoundingClientRect().left) / this.cw)));
       at = this.src.atOf ? this.src.atOf(line, col) : at + col;
     }
+    // (A double click, as written: edit the text there. Counted by the click itself: the first click draws the rows
+    // again, and the browser's dblclick needs both on the same element.)
+    if (e.detail === 2 && this.mode === 'raw' && this.ev.edit) return void this.ev.edit(this.atIn(r, k, e.clientX));
     this.cur = k;
     this.curAt = -1;
     this.render(true);

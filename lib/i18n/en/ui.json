@@ -1361,6 +1361,8 @@
   "toast.hugeFormatOne._context": "Large-file mode: Format input or Minify input on a file of several values (JSON Lines). \"Convert\" is the view tab's name.",
   "toast.hugeFormatMax": "Formatting in place works on files up to {max}: Convert saves a formatted copy",
   "toast.hugeFormatMax._context": "Large-file mode: Format input or Minify input on a file too big for it. {max} is a size such as 64 MB. \"Convert\" is the view tab's name.",
+  "toast.hugeLongFormat": "This line is too long to edit here: format the file to edit it as text, or edit its values from the tree",
+  "toast.hugeLongFormat._context": "Large-file mode: the text editor was asked for on a minified file (one very long line). Shown with a Format button that re-indents the file.",
   "toast.hugeNoPath": "No value at that path",
   "toast.hugeNoPath._context": "Large-file mode: Go to path found nothing.",
   "toast.hugeInvalid": "{name} isn't valid JSON",

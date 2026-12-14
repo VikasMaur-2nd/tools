@@ -1056,6 +1056,7 @@
   "toast.hugeNotYet": "このサイズのファイルではまだ使えません",
   "toast.hugeFormatOne": "その場での整形は JSON 値が 1 つのときだけ使えます。「変換」で整形したコピーを保存できます",
   "toast.hugeFormatMax": "その場での整形は {max} までのファイルで使えます。「変換」で整形したコピーを保存できます",
+  "toast.hugeLongFormat": "この行は長すぎてここでは編集できません。ファイルを整形するとテキストとして編集できます。ツリーから値を編集することもできます",
   "toast.hugeNoPath": "そのパスに値がありません",
   "toast.hugeInvalid": "{name}は有効なJSONではありません",
   "toast.hugeNoConvert": "このサイズのファイルでは、{name}のJSONへの変換はまだ使えません",

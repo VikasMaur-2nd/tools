@@ -1056,6 +1056,7 @@
   "toast.hugeNotYet": "이렇게 큰 파일에서는 아직 사용할 수 없습니다",
   "toast.hugeFormatOne": "제자리 서식은 JSON 값이 하나일 때만 쓸 수 있습니다. '변환'에서 서식을 적용한 사본을 저장하세요",
   "toast.hugeFormatMax": "제자리 서식은 {max} 이하의 파일에서 쓸 수 있습니다. '변환'에서 서식을 적용한 사본을 저장하세요",
+  "toast.hugeLongFormat": "이 줄은 너무 길어서 여기서 편집할 수 없습니다. 파일에 서식을 적용하면 텍스트로 편집할 수 있고, 트리에서 값을 편집할 수도 있습니다",
   "toast.hugeNoPath": "그 경로에 값이 없습니다",
   "toast.hugeInvalid": "{name}은(는) 유효한 JSON이 아닙니다",
   "toast.hugeNoConvert": "이렇게 큰 파일에서는 {name}을(를) JSON으로 변환하는 기능을 아직 사용할 수 없습니다",

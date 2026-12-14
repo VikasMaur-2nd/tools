@@ -1122,6 +1122,7 @@
   "toast.hugeNotYet": "Ainda não disponível para arquivos tão grandes",
   "toast.hugeFormatOne": "Formatar no lugar só funciona com um único valor JSON: Converter salva uma cópia formatada",
   "toast.hugeFormatMax": "Formatar no lugar funciona com arquivos de até {max}: Converter salva uma cópia formatada",
+  "toast.hugeLongFormat": "Esta linha é longa demais para editar aqui: formate o arquivo para editá-lo como texto, ou edite os valores dele na árvore",
   "toast.hugeNoPath": "Nenhum valor nesse caminho",
   "toast.hugeInvalid": "{name} não é um JSON válido",
   "toast.hugeNoConvert": "Converter {name} em JSON ainda não está disponível para arquivos tão grandes",

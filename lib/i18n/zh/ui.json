@@ -1056,6 +1056,7 @@
   "toast.hugeNotYet": "这么大的文件暂不支持此功能",
   "toast.hugeFormatOne": "原地格式化只适用于单个 JSON 值：可在“转换”中保存格式化后的副本",
   "toast.hugeFormatMax": "原地格式化适用于不超过 {max} 的文件：可在“转换”中保存格式化后的副本",
+  "toast.hugeLongFormat": "这一行太长，无法在这里编辑：格式化文件后即可作为文本编辑，也可以在树形视图中编辑它的值",
   "toast.hugeNoPath": "该路径下没有值",
   "toast.hugeInvalid": "{name} 不是有效的 JSON",
   "toast.hugeNoConvert": "这么大的文件暂不支持将 {name} 转换为 JSON",

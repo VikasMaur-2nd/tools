@@ -1089,6 +1089,7 @@
   "toast.hugeNotYet": "Für so große Dateien noch nicht verfügbar",
   "toast.hugeFormatOne": "Direktes Formatieren geht nur mit einem einzelnen JSON-Wert: Konvertieren speichert eine formatierte Kopie",
   "toast.hugeFormatMax": "Direktes Formatieren geht bei Dateien bis {max}: Konvertieren speichert eine formatierte Kopie",
+  "toast.hugeLongFormat": "Diese Zeile ist zu lang, um sie hier zu bearbeiten: Formatiere die Datei, um sie als Text zu bearbeiten, oder bearbeite ihre Werte im Baum",
   "toast.hugeNoPath": "Kein Wert unter diesem Pfad",
   "toast.hugeInvalid": "{name} ist kein gültiges JSON",
   "toast.hugeNoConvert": "{name} in JSON konvertieren ist für so große Dateien noch nicht verfügbar",

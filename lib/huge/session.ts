@@ -1725,6 +1725,9 @@ export class HugeSession {
     this.feOff = true;
     this.ui.set({ fe: null, feInfo: null, feReady: false });
     if (!asked || this.dead) return;
+    // (A minified file, one long line: formatted, it has lines the editor holds. Offered when it can be.)
+    if (why === 'long' && this.size <= FORMAT_MAX && !this.src.state().jsonl && !this.src.state().multi && this.src.state().status?.kind !== 'error')
+      return this.host.toast('This line is too long to edit here: format the file to edit it as text, or edit its values from the tree', 'info', { label: rt('Format'), run: () => void this.reformat('format', 'toolbar') }, 8000);
     this.host.toast(
       why === 'long'
         ? 'This line is too long to edit here: edit its values from the tree, or as text'

@@ -1382,3 +1382,20 @@ test('huge edit: a large file survives /privacy and Back, with its edits; other 
   t.check(await until(page, () => document.querySelector('.hg [role=tab][aria-selected=true]')?.textContent === 'Format', null), 'its keys work (Alt+1)');
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// A minified file (one line longer than the editor holds) stays as written on the left; a double click there offers
+// Format, which puts it on lines the editor opens on.
+test('huge edit: a double click on a minified file\'s one line offers Format; formatted, the editor opens', async (t) => {
+  const { page } = t;
+  const min = join(dir, 'min-long.json');
+  writeFileSync(min, JSON.stringify({ users: Array.from({ length: 40_000 }, (_, i) => ({ id: i, name: `user ${i}`, tags: ['a', 'b'] })) }));
+  await t.open('/');
+  await openHuge(t, min);
+  t.assert(await until(page, () => !!window.__vis('#hg-raw .cv-l[data-l]') && !document.querySelector('.hg-fe'), null, { timeout: 15_000 }), 'as written, no editor (its line is over 1 MiB)');
+  await page.locator('#hg-raw .cv-l[data-l]').first().dblclick({ position: { x: 200, y: 8 } });
+  t.check(await toasted(page, /This line is too long to edit here: format the file/), 'Format offered', await toasts(page));
+  await page.locator('.toast .toast-act', { hasText: 'Format' }).click();
+  t.check(await until(page, () => !!document.querySelector('.hg-fe:not(.hg-fe-wait) .ed textarea') && (document.querySelector('.hg-fe .ed textarea')?.value ?? '').startsWith('{\n  "users": [\n'), null, { timeout: 20_000 }), 'formatted: the editor on its lines', (await feText(page)).slice(0, 30));
+  t.check(/Edited · 1 change/.test(await edited(page)), 'one change, undoable', await edited(page));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

@@ -1122,6 +1122,7 @@
   "toast.hugeNotYet": "Pas encore disponible pour des fichiers aussi volumineux",
   "toast.hugeFormatOne": "La mise en forme sur place ne fonctionne qu’avec une seule valeur JSON : Convertir enregistre une copie mise en forme",
   "toast.hugeFormatMax": "La mise en forme sur place fonctionne pour les fichiers jusqu’à {max} : Convertir enregistre une copie mise en forme",
+  "toast.hugeLongFormat": "Cette ligne est trop longue pour être modifiée ici : mettez le fichier en forme pour le modifier comme texte, ou modifiez ses valeurs depuis l'arborescence",
   "toast.hugeNoPath": "Aucune valeur à ce chemin",
   "toast.hugeInvalid": "{name} n'est pas du JSON valide",
   "toast.hugeNoConvert": "Convertir {name} en JSON n'est pas encore disponible pour des fichiers aussi volumineux",
