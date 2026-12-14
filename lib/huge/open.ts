@@ -30,6 +30,9 @@ function simOf(file: File): SmallOptions | null {
   }
 }
 
+/** The rest of huge mode's code, loaded ahead (a file is being picked or dragged in: Engine.warmHuge). */
+export const warm = () => import('./open-rest');
+
 /** The core's worker, started now: its progress is kept until the source takes it. */
 function start(file: File): Started {
   let taker: ((p: HugeProgress) => void) | null = null;

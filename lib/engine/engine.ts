@@ -2424,9 +2424,19 @@ export class Engine {
     this.reindentWorker();
     this.warmAnalysis(true);
     void loadSurface();
+    this.warmHuge();
     this.fileTarget = target;
     this.els.file.value = '';
     this.els.file.click();
+  }
+
+  /**
+   * Huge-file mode's code, loaded while a file is being picked or dragged in (a file from 64 MB opens there: see
+   * editorLimit), so it opens with its first lines ~130 ms sooner. Once; again after a failed load.
+   */
+  private hugeWarm: Promise<unknown> | null = null;
+  private warmHuge() {
+    this.hugeWarm ??= import('../huge/open').then((m) => m.warm()).catch(() => (this.hugeWarm = null));
   }
 
   private onFile = () => {
@@ -4643,6 +4653,7 @@ export class Engine {
     if (!this.hasFiles(e)) return;
     this.reindentWorker();
     this.warmAnalysis(true);
+    this.warmHuge();
     this.dragDepth++;
     store.set({ dragging: true });
   };
