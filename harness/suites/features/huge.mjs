@@ -512,7 +512,7 @@ test('huge mode: the command palette lists its commands, Shape among them, and r
   };
   t.assert(await palette(), `${MOD}+K opens the palette with huge mode's commands`, errors.join(' | '));
   const shape = await page.evaluate(() => document.querySelector('dialog.palette #pl-shape')?.textContent ?? '');
-  t.check(/Shape view/.test(shape) && /(Alt|⌥)7/.test(shape), 'Shape is listed, with Alt+7', shape);
+  t.check(/Shape view/.test(shape) && /(Alt|⌥)8/.test(shape), 'Shape is listed, with Alt+8', shape);
   await page.keyboard.type('shape');
   t.check(await until(page, () => document.querySelector('dialog.palette [role=option][aria-selected=true]')?.id === 'pl-shape', null), 'typing finds it');
   await page.keyboard.press('Enter');
