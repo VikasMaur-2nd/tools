@@ -14,12 +14,15 @@ export const MAX_DOCUMENT = 300 * 1024 * 1024;
 
 /**
  * The editor's share of a device's memory: it takes JSON of up to this many bytes per GB (navigator.deviceMemory, 8
- * where a browser doesn't say, at most 8), so 8 MiB on a desktop. The editor holds a document whole, with its text,
- * tree and per-line tables in the page and a worker: about 8 bytes of memory for each byte (78 MB for 10 MB of pretty
- * JSON in Chromium). Huge-file mode reads a window of it at a time (13 MB for the same file, fully checked in half the
- * time), with the editor's tools, so a bigger one opens there: on the way to every document there (one engine).
+ * where a browser doesn't say, at most 8), so 1 MiB on a desktop. The editor holds a document whole, with its text,
+ * tree and per-line tables in the page and a worker: about 8 bytes of memory for each byte (14.6 MB for 1 MB of
+ * pretty JSON in Chromium, fully checked in 1 s). Huge-file mode reads a window of it at a time (4.6 MB for the same
+ * file, checked in 0.2 s), with the editor's tools, so a bigger one opens there: on the way to every document there
+ * (one engine). A line may still be what the editor once took whole: LINE_PER_GB.
  */
-const EDITOR_PER_GB = 1024 * 1024;
+const EDITOR_PER_GB = 128 * 1024;
+/** The longest line large-file mode's editor holds, a GB of memory (lineLimit): what the editor took as a document. */
+const LINE_PER_GB = 1024 * 1024;
 /** Input in another format (CSV, YAML, XML, TOML): huge mode doesn't convert it yet, the editor up to this per GB. */
 const SOURCE_PER_GB = 8 * 1024 * 1024;
 
@@ -45,11 +48,11 @@ export function editorLimit(source = false): number {
 
 /**
  * The longest line large-file mode's text editor holds (a minified file's one line: lib/huge/text-window.ts): what
- * the editor took as a whole document by the device's memory (EDITOR_PER_GB; tk:hugeMin doesn't change it).
+ * the editor took as a whole document by the device's memory (LINE_PER_GB; tk:hugeMin doesn't change it).
  */
 export function lineLimit(): number {
   const memory = Math.min(8, (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory || 8);
-  return memory * EDITOR_PER_GB;
+  return memory * LINE_PER_GB;
 }
 
 /** A fragment that asks for something (lib/link.ts reads it): a handoff, or documents (`a=` or `b=`). */
