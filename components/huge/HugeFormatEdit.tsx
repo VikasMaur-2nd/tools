@@ -75,6 +75,11 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
         setTimeout(() => ed && live && tw.edited(ed.text, ed.caret));
       });
     };
+    /**
+     * The caret's byte while it's outside the window (scrolled away from, the window read again elsewhere; -1: in
+     * it). The next key goes back to it first, as any editor's does; a click places it anew.
+     */
+    let lost = -1;
     let shown = '';
     let later = 0;
     // (The view bar's "Ln, Col" after the key is painted: a store update re-renders React before it otherwise.)
@@ -107,78 +112,152 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
     const pickSoon = () => {
       clearTimeout(picking);
       picking = window.setTimeout(() => {
-        if (!ed || !live || moving || !el.contains(document.activeElement)) return;
+        if (!ed || !live || moving || lost >= 0 || !el.contains(document.activeElement)) return;
         const b = tw.byteOf(ed.caret);
         if (b >= 0) s.caretAt(b);
       }, PICK_MS);
     };
+    /** The view's top line when the window was last read for it: read again only once it's scrolled elsewhere. */
+    let readFor = -1;
     const near = () => {
       if (!ed) return false;
       const top = topAbs();
+      if (top === readFor) return false;
       const rows = Math.ceil(ed.sc.height / LH);
       return (top < tw.line + MARGIN && tw.line > 0) || (top + rows > tw.line + tw.lines - MARGIN && tw.end < end());
     };
-    /** The window read again around the view (`again`: from its own first line, after undo or a failure). */
-    const move = async (again = false) => {
-      if (!ed || moving) return;
-      moving = true;
+    // Keys and pastes while the window is read again (or goes back to the caret) are held, then act on the new
+    // window in order: typed into the old one, they'd be lost with it.
+    type Held = { init: KeyboardEventInit; key: string; mod: boolean } | { paste: string };
+    let held: Held[] | null = null;
+    const replay = (h: Held) => {
+      const ta = el.querySelector('textarea');
+      if (!ed || !ta) return;
+      if ('paste' in h) return ed.paste(h.paste);
+      const { init, key, mod } = h;
+      const k = new KeyboardEvent('keydown', init);
+      ta.dispatchEvent(k);
+      if (k.defaultPrevented || mod) return;
+      const [a, b] = ed.selection;
+      const text = ed.text;
+      if ([...key].length === 1) ed.replace(a, b, key, a + key.length);
+      else if (key === 'Backspace' && (a < b || a > 0)) ed.replace(a < b ? a : a - ((text.charCodeAt(a - 1) & 0xfc00) === 0xdc00 ? 2 : 1), b, '');
+      else if (key === 'Delete' && (a < b || b < text.length)) ed.replace(a, a < b ? b : b + ((text.charCodeAt(b) & 0xfc00) === 0xd800 ? 2 : 1), '');
+    };
+    /** `work` with keys held meanwhile (held from now: before its first await), replayed once it's done. */
+    const hold = async (work: () => Promise<unknown>) => {
+      if (held) return void (await work());
+      held = [];
       try {
-        if (ed) tw.edited(ed.text, ed.caret);
-        await tw.flush();
-        const e = ed;
-        const [a, b] = e.selection;
-        const ba = tw.byteOf(a);
-        const bb = tw.byteOf(b);
-        tw.broken = false;
-        const r = again ? await tw.load(tw.line, 0) : await tw.load(topAbs());
-        if (!live || ed !== e) return;
-        // (The text there can't be held now, after an undo that made the file one long line again, say: the file as
-        // written instead; the editor's window would be stale.)
-        if (r !== true) return s.editRefused(r);
-        // (Where it's scrolled stays: the rows are where they were in the file's height.)
-        const keep = e.sc.top;
-        place(e);
-        e.init(tw.view);
-        e.takeOver();
-        marked = -2;
-        e.sc.top = keep;
-        e.render(true);
-        const oa = tw.offsetOf(ba);
-        const ob = tw.offsetOf(bb);
-        // (The keys stay where they are: read again after an edit made in the tree, they're the tree's.)
-        const had = document.activeElement;
-        if (oa >= 0) e.select(oa, ob >= 0 ? ob : oa, false);
-        if (had instanceof HTMLElement && had !== document.activeElement && !el.contains(had)) had.focus({ preventScroll: true });
-        mark();
-        info();
+        await work();
       } finally {
-        moving = false;
+        const items = held;
+        held = null;
+        if (ed && live) for (const h of items) replay(h);
       }
+    };
+    /** The window read again around the view (`again`: from its own first line, after undo or a failure). */
+    const move = (again = false) => {
+      if (!ed || moving) return Promise.resolve();
+      moving = true;
+      return hold(async () => {
+        try {
+          if (ed) tw.edited(ed.text, ed.caret);
+          await tw.flush();
+          const e = ed;
+          if (!e) return;
+          const [a, b] = e.selection;
+          const ba = lost >= 0 ? lost : tw.byteOf(a);
+          const bb = lost >= 0 ? lost : tw.byteOf(b);
+          tw.broken = false;
+          const top = topAbs();
+          const r = again ? await tw.load(tw.line, 0) : await tw.load(top);
+          if (!live || ed !== e) return;
+          // (The text there can't be held now, after an undo that made the file one long line again, say: the file
+          // as written instead; the editor's window would be stale.)
+          if (r !== true) return s.editRefused(r);
+          readFor = top;
+          // (Where it's scrolled stays: the rows are where they were in the file's height.)
+          const keep = e.sc.top;
+          place(e);
+          e.init(tw.view);
+          e.takeOver();
+          marked = -2;
+          e.sc.top = keep;
+          e.render(true);
+          const oa = tw.offsetOf(ba);
+          const ob = tw.offsetOf(bb);
+          // (The keys stay where they are: read again after an edit made in the tree, they're the tree's.)
+          const had = document.activeElement;
+          if (oa >= 0) e.select(oa, ob >= 0 ? ob : oa, false);
+          lost = oa >= 0 ? -1 : ba;
+          if (had instanceof HTMLElement && had !== document.activeElement && !el.contains(had)) had.focus({ preventScroll: true });
+          mark();
+          info();
+        } finally {
+          moving = false;
+        }
+      });
     };
     /** Byte `byte` in view, the caret there (the window read for it when it's outside). */
     const goto = async (byte: number, focus = true) => {
       if (!ed) return;
+      // (Where the keys are now: selecting in the editor can take them.)
+      const had = document.activeElement;
       let off = tw.offsetOf(byte);
       if (off < 0) {
-        tw.edited(ed.text, ed.caret);
-        await tw.flush();
-        const line = await s.src.lineOf('raw', byte);
-        const r = await tw.load(line);
-        if (!live || !ed) return;
-        if (r !== true) return s.editRefused(r);
-        place(ed);
-        ed.init(tw.view);
-        ed.takeOver();
-        marked = -2;
-        off = tw.offsetOf(byte);
+        let ok = false;
+        await hold(async () => {
+          if (!ed) return;
+          tw.edited(ed.text, ed.caret);
+          await tw.flush();
+          const line = await s.src.lineOf('raw', byte);
+          const r = await tw.load(line);
+          if (!live || !ed) return;
+          if (r !== true) return s.editRefused(r);
+          place(ed);
+          ed.init(tw.view);
+          ed.takeOver();
+          marked = -2;
+          readFor = -1;
+          off = tw.offsetOf(byte);
+          ok = true;
+          // (The caret placed before the held keys act; the keys stay where they were.)
+          lost = -1;
+          ed.select(Math.max(0, off), Math.max(0, off), true);
+          if (!focus && had instanceof HTMLElement && had !== document.activeElement) had.focus({ preventScroll: true });
+        });
+        if (!ok || !ed) return;
       }
-      const had = document.activeElement;
-      ed.select(Math.max(0, off), Math.max(0, off), true);
+      lost = -1;
+      if (ed.caret !== Math.max(0, off) || ed.selection[0] !== ed.selection[1]) ed.select(Math.max(0, off), Math.max(0, off), true);
       if (focus) ed.focus();
       else if (had instanceof HTMLElement && had !== document.activeElement) had.focus({ preventScroll: true });
       mark();
       info();
     };
+    // A key while the caret is outside the window: the window goes back to it, then the key acts there.
+    const onKey = (e: KeyboardEvent) => {
+      if ((lost < 0 && !held) || !ed || e.isComposing || /^(Shift|Control|Alt|Meta|CapsLock|Escape|Tab|Process|Dead|Unidentified|F\d+)$/.test(e.key)) return;
+      const mod = e.ctrlKey || e.metaKey || e.altKey;
+      // (Copy, cut, select all, paste: the window's own; paste is answered below.)
+      if (mod && !e.altKey && /^Key[ACVX]$/.test(e.code)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const k = { init: { key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true, cancelable: true }, key: e.key, mod };
+      if (!held) settle(hold(() => goto(lost)));
+      held!.push(k);
+    };
+    const onPasteBack = (e: ClipboardEvent) => {
+      if ((lost < 0 && !held) || !ed || e.defaultPrevented) return;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (!text || text.length > PASTE_MAX) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!held) settle(hold(() => goto(lost)));
+      held!.push({ paste: text });
+    };
+    const onDown = () => (lost = -1);
     const onScroll = () => {
       if (!moving && near()) settle(move());
     };
@@ -196,7 +275,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
         if (ed && live) tw.edited(ed.text, ed.caret);
         return tw.flush();
       },
-      caretByte: () => (ed ? tw.byteOf(ed.caret) : -1),
+      caretByte: () => (lost >= 0 ? lost : ed ? tw.byteOf(ed.caret) : -1),
       reload: () => move(true),
       goto,
       top: () => ed?.sc.top ?? top ?? 0,
@@ -234,6 +313,9 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       else if (had instanceof HTMLElement && had !== document.activeElement) had.focus({ preventScroll: true });
       el.addEventListener('scroll', onScroll, { passive: true });
       el.addEventListener('paste', onPaste, true);
+      el.addEventListener('paste', onPasteBack, true);
+      el.addEventListener('keydown', onKey, true);
+      el.addEventListener('pointerdown', onDown, true);
       setState('ready');
       s.formatReady(true);
       mark();
@@ -250,6 +332,9 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       stopState();
       el.removeEventListener('scroll', onScroll);
       el.removeEventListener('paste', onPaste, true);
+      el.removeEventListener('paste', onPasteBack, true);
+      el.removeEventListener('keydown', onKey, true);
+      el.removeEventListener('pointerdown', onDown, true);
       tw.destroy();
       ed?.destroy();
       ed = null;

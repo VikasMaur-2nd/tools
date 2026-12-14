@@ -10,6 +10,7 @@
  */
 import { badAfterEdit, utf16Of, utf8Bytes } from './utf8';
 import type { HugeSource, IndexState } from './source';
+import { lineLimit } from '../engine/rules';
 
 /**
  * Lines and bytes a window holds at most: small enough for the editor's native editing (under its 100,000
@@ -17,8 +18,11 @@ import type { HugeSource, IndexState } from './source';
  */
 export const WINDOW_LINES = 1000;
 export const WINDOW_BYTES = 96_000;
-/** A line longer than a window gets one of its own, up to this. */
-export const LINE_MAX = 1 << 20;
+/**
+ * A line longer than a window gets one of its own, up to this: what the normal editor held as a whole document (a
+ * minified file, 8 MiB on a desktop: rules.ts lineLimit), at least 1 MiB.
+ */
+export const lineMax = () => Math.max(1 << 20, lineLimit());
 /** Lines kept above the line a window is read for. */
 export const WINDOW_ABOVE = 300;
 /** Characters a paste may have. */
@@ -209,7 +213,8 @@ export class TextWindow {
   async load(at: number, above = WINDOW_ABOVE): Promise<true | WindowRefusal> {
     const count = this.src.lineCount('raw');
     if (count < 1) return 'none';
-    const from = Math.max(0, Math.min(at - above, count - 1));
+    at = Math.max(0, Math.min(at, count - 1));
+    const from = Math.max(0, at - above);
     const n = Math.min(WINDOW_LINES, count - from);
     // (Where each line starts: one column of each is enough. One line more: where the last one ends.)
     const ls = await this.src.lines('raw', from, n + 1, 1, '');
@@ -221,10 +226,14 @@ export class TextWindow {
     const endOf = (k: number) => (k < starts.length ? starts[k] : end);
     const start = starts[0];
     let k = lines;
-    // (A long line: a window of its own, up to LINE_MAX.)
+    // (A long line: a window of its own, up to lineMax.)
+    const most = lineMax();
     if (endOf(1) - start > WINDOW_BYTES) {
-      if (endOf(1) - start > LINE_MAX) return 'long';
+      if (endOf(1) - start > most) return 'long';
       k = 1;
+      // (The short lines after it too, a window's bytes of them: a minified file's last line end, say. Alone, the
+      // window would end before the file does, and be read again at each key.)
+      while (k < lines && endOf(k + 1) - endOf(1) <= WINDOW_BYTES && endOf(k + 1) - start <= most) k++;
     } else if (endOf(k) - start > WINDOW_BYTES) {
       // (The most lines within WINDOW_BYTES: line starts only grow.)
       let lo = 1;
@@ -236,7 +245,9 @@ export class TextWindow {
       }
       k = lo;
     }
-    const { text, bad } = await this.src.textAt(start, endOf(k), LINE_MAX + 8);
+    // (A long line below the lines kept above stops the window before line `at`: read from `at` itself then.)
+    if (from + k <= at && from < at) return this.load(at, 0);
+    const { text, bad } = await this.src.textAt(start, endOf(k), most + 8);
     if (this.gone) return 'none';
     if (/\r(?!\n)/.test(text)) return 'cr';
     if (utf8Bytes(text, 0, text.length, bad) !== endOf(k) - start) return 'bytes';

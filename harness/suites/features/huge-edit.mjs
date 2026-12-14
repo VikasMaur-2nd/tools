@@ -1383,15 +1383,54 @@ test('huge edit: a large file survives /privacy and Back, with its edits; other 
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
 
-// A minified file (one line longer than the editor holds) stays as written on the left; a double click there offers
-// Format, which puts it on lines the editor opens on.
-test('huge edit: a double click on a minified file\'s one line offers Format; formatted, the editor opens', async (t) => {
+// Scrolled far from the caret (the window read elsewhere), a key goes back to the caret and acts there, with the
+// keys pressed meanwhile, in order.
+test('huge edit: scrolled far from the caret, typing goes back to it', async (t) => {
   const { page } = t;
-  const min = join(dir, 'min-long.json');
+  const big = join(dir, 'pretty-far.json');
+  writeFileSync(big, JSON.stringify(Array.from({ length: 20_000 }, (_, i) => ({ id: i, name: `user ${i}` })), null, 2));
+  await t.open('/');
+  await openHuge(t, big);
+  t.assert(await until(page, () => !!document.querySelector('.hg-fe:not(.hg-fe-wait) .ed-hl > div'), null, { timeout: 20_000 }), 'the editor opened');
+  await page.locator('.hg-fe .ed-hl > div').nth(3).click({ position: { x: 5, y: 8 } });
+  await page.keyboard.press('End');
+  await page.keyboard.type('A');
+  await page.evaluate(() => { const el = document.querySelector('.hg-fe .ed'); el.scrollTop = el.scrollHeight * 0.9; });
+  t.assert(await until(page, () => +(document.querySelector('.hg-fe .ed-gl > div')?.textContent ?? 0) > 5000, null, { timeout: 10_000 }), 'the window read far below');
+  await page.keyboard.type('BC');
+  await page.keyboard.press('Backspace');
+  t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').split('\n')[3]?.endsWith('AB'), null, { timeout: 10_000 }), 'typed at the caret, in order', (await feText(page)).split('\n').slice(0, 5));
+  t.check(await until(page, () => /Edited · [12] change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'edited', await edited(page));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
+// A minified file within what the editor held as a document (8 MiB on a desktop: rules.ts lineLimit): the editor
+// opens on its one line, typing there goes in.
+test('huge edit: a minified file of a few MB opens in the editor on its one line, typing goes in', async (t) => {
+  const { page } = t;
+  const min = join(dir, 'min-2mb.json');
   writeFileSync(min, JSON.stringify({ users: Array.from({ length: 40_000 }, (_, i) => ({ id: i, name: `user ${i}`, tags: ['a', 'b'] })) }));
   await t.open('/');
   await openHuge(t, min);
-  t.assert(await until(page, () => !!window.__vis('#hg-raw .cv-l[data-l]') && !document.querySelector('.hg-fe'), null, { timeout: 15_000 }), 'as written, no editor (its line is over 1 MiB)');
+  t.assert(await until(page, () => !!document.querySelector('.hg-fe:not(.hg-fe-wait) .ed textarea'), null, { timeout: 20_000 }), 'the editor opened on its line');
+  await page.locator('.hg-fe .ed').click({ position: { x: 120, y: 18 } });
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('"x":1,');
+  t.check(await until(page, () => /Edited · 1 change/.test(window.__vis('.hg-edited')?.textContent ?? ''), null, { timeout: 10_000 }), 'one change', await edited(page));
+  t.check((await feText(page)).startsWith('{"x":1,"users":[{"id":0,'), 'typed at its start', (await feText(page)).slice(0, 30));
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
+// A minified file longer than that stays as written on the left; a double click there offers Format, which puts it
+// on lines the editor opens on.
+test('huge edit: a double click on a minified file\'s one line offers Format; formatted, the editor opens', async (t) => {
+  const { page } = t;
+  const min = join(dir, 'min-long.json');
+  writeFileSync(min, JSON.stringify({ users: Array.from({ length: 200_000 }, (_, i) => ({ id: i, name: `user ${i}`, tags: ['a', 'b'] })) }));
+  await t.open('/');
+  await openHuge(t, min);
+  t.assert(await until(page, () => !!window.__vis('#hg-raw .cv-l[data-l]') && !document.querySelector('.hg-fe'), null, { timeout: 15_000 }), 'as written, no editor (its line is over 8 MiB)');
   await page.locator('#hg-raw .cv-l[data-l]').first().dblclick({ position: { x: 200, y: 8 } });
   t.check(await toasted(page, /This line is too long to edit here: format the file/), 'Format offered', await toasts(page));
   await page.locator('.toast .toast-act', { hasText: 'Format' }).click();

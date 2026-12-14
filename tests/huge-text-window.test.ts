@@ -9,7 +9,7 @@ import { HugeClient, type Port } from '../lib/huge/client';
 import { serve } from '../lib/huge/serve';
 import { CoreSource } from '../lib/huge/core-source';
 import { parse } from '../lib/json/tape-parser';
-import { LET_GO_MS, LINE_MAX, TextWindow, WINDOW_ABOVE, WINDOW_BYTES, diffText } from '../lib/huge/text-window';
+import { LET_GO_MS, TextWindow, lineMax, WINDOW_ABOVE, WINDOW_BYTES, diffText } from '../lib/huge/text-window';
 import type { HugeNode, HugeSource, IndexState } from '../lib/huge/source';
 import { enc, hugeMod, memSource, tapeMod } from './huge-oracle';
 
@@ -102,7 +102,7 @@ test('a window of whole lines with its bytes; typing sent as one joined replace;
 });
 
 test('a window stays within its bytes; a line longer than a window is refused', async () => {
-  const long = '[\n  "' + 'x'.repeat(LINE_MAX + 10) + '",\n  1\n]\n';
+  const long = '[\n  "' + 'x'.repeat(lineMax() + 10) + '",\n  1\n]\n';
   const src = core(long);
   await ended(src);
   const w = new TextWindow(src, { sent() {}, failed: (e) => assert.fail(String(e)) });
@@ -114,12 +114,20 @@ test('a window stays within its bytes; a line longer than a window is refused', 
   const v = new TextWindow(many, { sent() {}, failed: (e) => assert.fail(String(e)) });
   assert.equal(await v.load(20_000), true);
   assert.ok(enc.encode(v.sent).length <= WINDOW_BYTES && v.lines <= 1000, `${v.lines} lines`);
-  // A line longer than a window but within LINE_MAX: a window of its own.
+  // A line longer than a window but within lineMax: a window of its own, with the short lines after it.
   const one = core('[\n  "' + 'y'.repeat(WINDOW_BYTES * 2) + '"\n]\n');
   await ended(one);
   const u = new TextWindow(one, { sent() {}, failed: (e) => assert.fail(String(e)) });
   assert.equal(await u.load(1, 0), true);
-  assert.equal(u.lines, 1);
+  assert.equal(u.lines, 3);
+  assert.ok(u.sent.endsWith('"\n]\n'));
+  // Read for the long line from lines above it (the lines kept above): it's in the window.
+  const mid = core('[\n' + '  1,\n'.repeat(50) + '  "' + 'y'.repeat(WINDOW_BYTES * 2) + '"\n]\n');
+  await ended(mid);
+  const m = new TextWindow(mid, { sent() {}, failed: (e) => assert.fail(String(e)) });
+  assert.equal(await m.load(51), true);
+  assert.ok(m.line <= 51 && m.line + m.lines > 51, `window ${m.line}+${m.lines}`);
+  mid.destroy();
   one.destroy();
   src.destroy();
   many.destroy();

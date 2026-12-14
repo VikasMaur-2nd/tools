@@ -43,6 +43,15 @@ export function editorLimit(source = false): number {
   return Math.min(MAX_DOCUMENT, forced ? +forced : memory * (source ? SOURCE_PER_GB : EDITOR_PER_GB));
 }
 
+/**
+ * The longest line large-file mode's text editor holds (a minified file's one line: lib/huge/text-window.ts): what
+ * the editor took as a whole document by the device's memory (EDITOR_PER_GB; tk:hugeMin doesn't change it).
+ */
+export function lineLimit(): number {
+  const memory = Math.min(8, (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory || 8);
+  return memory * EDITOR_PER_GB;
+}
+
 /** A fragment that asks for something (lib/link.ts reads it): a handoff, or documents (`a=` or `b=`). */
 export function linkIn(hash: string): boolean {
   const h = hash.startsWith('#') ? hash.slice(1) : hash;
