@@ -271,13 +271,14 @@ test('huge stream: the save dialog writes the file as it goes (a stubbed picker:
   }
 });
 
-test('huge stream: a small .json.gz opens in the editor; a big .jsonl.gz in huge mode', async (t) => {
+// (One engine: a small one opens decompressed in large-file mode too, as every JSON document does.)
+test('huge stream: a small .json.gz opens decompressed; a big .jsonl.gz in huge mode', async (t) => {
   const page = await storagePage(t);
   try {
   await t.open('/');
   await page.evaluate(() => localStorage.removeItem('tk:hugeMin'));
   await page.locator('.app:visible input[type=file]').setInputFiles(gzSmall);
-  t.check(await until(page, () => /Valid JSON/.test(document.querySelector('.statusbar')?.textContent ?? '') && !document.documentElement.hasAttribute('data-huge'), null, { timeout: 20_000 }), 'small: in the editor, valid', await page.evaluate(() => document.querySelector('.statusbar')?.textContent));
+  t.check(await until(page, () => /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 20_000 }), 'small: decompressed, valid', await page.evaluate(() => document.querySelector('.statusbar')?.textContent));
   const name = await page.evaluate(() => document.querySelector('.app .fname, [data-file-name]')?.textContent ?? '');
   t.log('editor file', name);
   await page.evaluate(() => {

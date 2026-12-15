@@ -3331,7 +3331,9 @@ export class Engine {
       if (r.csv) this.setSettings({ csvHeader: r.csv.header, csvTypes: r.csv.types });
       this.presetting = false;
       // (Too big for the editor: large-file mode, as a file that size.)
-      if (a.text.length > editorLimit(format !== 'json')) void this.loadFile(new File([a.text], a.name ?? `shared.${format === 'json' ? 'json' : format}`, { type: 'text/plain' }), source(r.a!));
+      // (One engine: formatted as the editor's would be, named as the link names it.)
+      if (format === 'json' && oneEngine()) void this.loadFile(new File([pretty ?? a.text], a.name ?? '', { type: 'application/json' }), source(r.a!));
+      else if (a.text.length > editorLimit(format !== 'json')) void this.loadFile(new File([a.text], a.name ?? `shared.${format === 'json' ? 'json' : format}`, { type: 'text/plain' }), source(r.a!));
       else this.load(pretty ?? a.text, a.name, true, pretty === null, undefined, format, r.csv?.delimiter);
     }
     const view = r.view ?? (b ? 'compare' : undefined);

@@ -167,6 +167,8 @@ export interface FormatEditApi {
   goto(at: number, focus?: boolean): Promise<void>;
   /** Where the editor is scrolled (px: the file as written's rows are as tall, so it shows the same lines). */
   top(): number;
+  /** The whole document as typed, when the window holds all of it (a small one); else null. */
+  whole(): string | null;
 }
 
 /** Ids of a huge document's versions for the Schema view (Engine.hugeDoc): apart from the engine's docIds. */
@@ -512,6 +514,9 @@ export class HugeSession {
   /** Leaves huge mode (`back`: the user closed it, back to the editor). */
   close(back = false) {
     if (this.dead) return;
+    // (A small document as typed this moment, kept: the next one's Undo brings it back, even typed just now.)
+    const whole = this.fe?.whole();
+    if (whole != null && whole.length <= KEEP_MAX) this.host.keepDoc(whole, this.ui.get().name);
     setHugeKeep(null);
     this.report(this.src.state().done ? 'done' : 'replaced');
     this.dead = true;

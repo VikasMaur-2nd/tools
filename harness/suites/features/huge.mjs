@@ -238,7 +238,8 @@ test('huge mode: progress while indexing, browse meanwhile, Cancel', async (t) =
   t.check(await page.evaluate(() => !window.__vis('.hg-bar')), 'no progress bar after');
 });
 
-test('huge mode: Close goes back to the editor; another document leaves huge mode; normal files stay normal', async (t) => {
+// (The editor given JSON again, tk:hugeMin: as its own suites run. The site's own, one engine, is huge-edit's "one engine".)
+test('huge mode: Close goes back to the editor; another document leaves huge mode; normal files stay normal', { editorMax: 300 * 1024 * 1024 }, async (t) => {
   const { page } = t;
   await t.open('/');
   await t.app.setText(page, '{"kept": true}');
@@ -250,7 +251,7 @@ test('huge mode: Close goes back to the editor; another document leaves huge mod
   t.check((await page.evaluate(() => document.getElementById('input').value)) === '{"kept": true}', 'the editor has its document back');
   // A huge file, then a normal one: huge mode goes.
   await openHuge(t, minified);
-  await page.evaluate(() => localStorage.removeItem('tk:hugeMin'));
+  await page.evaluate(() => localStorage.setItem('tk:hugeMin', String(300 * 1024 * 1024)));
   await page.locator('.app:visible input[type=file]').setInputFiles(broken);
   t.check(await until(page, () => !document.querySelector('.hg') && !!window.__vis('.pane-ed'), null), 'another file leaves huge mode');
   t.check(await until(page, () => /Ln 329/.test(window.__vis('.sb-l')?.textContent ?? ''), null), 'and opens in the editor as usual', await t.app.status(page));

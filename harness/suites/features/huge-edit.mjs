@@ -1302,7 +1302,9 @@ test('huge edit: the document is kept for the next visit; a reload opens it agai
   await page.reload();
   t.check(await until(page, () => !!window.__vis('.hg') && /keep-me\.json/.test(window.__vis('.hg-file')?.textContent ?? ''), null, { timeout: 20_000 }), 'reloaded: large-file mode, its name');
   t.check(await until(page, () => (document.querySelector('.hg-fe .ed textarea')?.value ?? '').includes('"added": true'), null, { timeout: 20_000 }), 'with its edit');
-  t.check(!t.errors.length, 'no page errors', t.errors);
+  // (WebKit reports a fetch the reload drops as a failed load.)
+  const errs = t.errors.filter((e) => !/NetworkError: Load failed/.test(String(e)));
+  t.check(!errs.length, 'no page errors', errs);
 });
 
 // Sort keys (the setting) in large-file mode's Format view: its output sorted, made as the normal path's.

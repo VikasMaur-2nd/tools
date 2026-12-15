@@ -309,6 +309,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       goto,
       // (As the file as written has it: a row a line.)
       top: () => (ed ? PAD + topAbs() * LH : (top ?? 0)),
+      whole: () => (ed && live && lost < 0 && tw.line === 0 && tw.end >= end() && tw.lines >= s.src.lineCount('raw') ? ed.text : null),
     });
     const stopState = s.src.onState(mark);
     settle((async () => {

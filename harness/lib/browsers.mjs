@@ -193,7 +193,7 @@ export async function openPage(engine, opts = {}) {
       if (watched.has(page)) return;
       watched.add(page);
       page.on('pageerror', (e) => {
-        if (!BENIGN_ERRORS.test(String(e))) errors.push(String(e.stack || e).split('\n').slice(0, 3).join(' | ').slice(0, 400));
+        if (!BENIGN_ERRORS.test(String(e)) && !BENIGN_ERRORS.test(String(e.stack))) errors.push(String(e.stack || e).split('\n').slice(0, 3).join(' | ').slice(0, 400));
       });
       page.on('console', (m) => {
         if (m.type() !== 'error') return;
