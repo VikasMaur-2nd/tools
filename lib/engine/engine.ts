@@ -2545,9 +2545,9 @@ export class Engine {
   };
 
   /** `f` opened in large-file mode (lib/huge, loaded only now): it replaces the document there, the empty one included. */
-  private openHuge(f: File, source: InputSource, signal: AbortSignal, asText = false, blank = false) {
+  private openHuge(f: File, source: InputSource, signal: AbortSignal, asText = false, blank = false, history = false) {
     // (A landing page's sample: its opening isn't reported, as the editor's isn't.)
-    const quiet = this.presetting;
+    const quiet = this.presetting || history;
     this.hugeOpening++;
     // (Keys typed meanwhile in the editor, or nobody's, are kept for it: catchKeys.)
     const active = globalThis.document?.activeElement;
@@ -2561,6 +2561,8 @@ export class Engine {
           if (blank && (this.hugeLive() || this.ed.text)) return h.close();
           if (!blank) this.blankCtl?.abort();
           if (this.huge !== h && this.huge?.live()) this.huge.close();
+          // (Undo brings back the document it replaced, when that was kept: see undoHugeLoad.)
+          if (!history && !blank) [this.loadBack, this.loadFwd] = [this.hugeKept, null];
           this.hugeKept = null;
           this.huge = h;
         },
@@ -2573,6 +2575,31 @@ export class Engine {
       });
   }
   private hugeOpening = 0;
+
+  /**
+   * One engine: the document a load replaced (as large-file mode last kept it: up to MAX_PERSIST), back on Undo once
+   * there's nothing left to undo in the one loaded (as the editor's undo goes back past a load), and that one on Redo.
+   */
+  private loadBack: { text: string; name: string } | null = null;
+  private loadFwd: { text: string; name: string } | null = null;
+  undoHugeLoad(op: 'undo' | 'redo'): boolean {
+    const to = op === 'undo' ? this.loadBack : this.loadFwd;
+    if (!to || !this.hugeLive() || !oneEngine()) return false;
+    const cur = this.huge!;
+    if (op === 'undo') this.loadBack = null;
+    else this.loadFwd = null;
+    void (async () => {
+      // (The one shown now, to go back to: as kept, or read now when it isn't yet, before it closes.)
+      const text = this.hugeKept?.text ?? (await cur.text().catch(() => null));
+      if (!cur.live()) return;
+      const signal = this.request(1);
+      const now = text !== null && text.length <= MAX_PERSIST ? { text, name: cur.name() } : null;
+      if (op === 'undo') this.loadFwd = now;
+      else this.loadBack = now;
+      void this.openHuge(new File([to.text], to.name, { type: 'application/json' }), 'restore', signal, false, !to.text && !to.name, true);
+    })();
+    return true;
+  }
 
   /**
    * One engine (see oneEngine): the page's empty document is large-file mode's, opened at the first sign of a visitor

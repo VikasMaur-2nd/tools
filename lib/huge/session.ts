@@ -76,6 +76,8 @@ export interface HugeHost {
   hugeSchema(on: boolean, view?: Exclude<HugeView, 'shape' | 'schema'>): void;
   /** What was typed in the editor before the empty document showed (one engine), and its caret: taken from it. */
   takeTyped(blank: boolean): { text: string; caret: number; keys: EarlyKey[] } | null;
+  /** Nothing left to undo (or redo) here: the document a load replaced back (or the loaded one again). True: done. */
+  undoHugeLoad(op: 'undo' | 'redo'): boolean;
 }
 
 /** What the engine asks of huge mode while it is open (once closed, it takes nothing: every answer is false). */
@@ -94,6 +96,8 @@ export interface HugeHook {
   wrap(on: boolean): void;
   /** Open (false once closed). */
   live(): boolean;
+  /** The document's name ('' for one typed or pasted). */
+  name(): string;
   /**
    * The document's text as it is now (what's typed included), read whole: for an AI agent's tools and share links.
    * Null: bigger than CONVERT_MAX, or closed.
@@ -429,6 +433,7 @@ export class HugeSession {
       this.code?.setWrap(on);
     },
     live: () => !this.dead,
+    name: () => this.ui.get().name,
     text: () => this.wholeText(),
     compared: () => (!this.dead && this.ui.get().view === 'compare' ? this.ui.get().cmpText : null),
     // (Sort keys too: the setting changed with it, made again when it did.)
@@ -1420,13 +1425,13 @@ export class HugeSession {
   undo(from: EditFrom) {
     if (this.fe && from === 'format') return void this.formatUndo('undo', from);
     if (this.ui.get().edit?.canUndo) void this.edit({ op: 'undo' }, from);
-    else if (this.editing) this.host.toast('Nothing to undo', 'info');
+    else if (!this.host.undoHugeLoad('undo') && this.editing) this.host.toast('Nothing to undo', 'info');
   }
 
   redo(from: EditFrom) {
     if (this.fe && from === 'format') return void this.formatUndo('redo', from);
     if (this.ui.get().edit?.canRedo) void this.edit({ op: 'redo' }, from);
-    else if (this.editing) this.host.toast('Nothing to redo', 'info');
+    else if (!this.host.undoHugeLoad('redo') && this.editing) this.host.toast('Nothing to redo', 'info');
   }
 
   /**
@@ -2327,7 +2332,7 @@ export class HugeSession {
     if (!fe || !ed) return;
     await fe.flush();
     const e = this.ui.get().edit;
-    if (!(op === 'undo' ? e?.canUndo : e?.canRedo)) return void this.host.toast(op === 'undo' ? 'Nothing to undo' : 'Nothing to redo', 'info');
+    if (!(op === 'undo' ? e?.canUndo : e?.canRedo)) return void (this.host.undoHugeLoad(op) || this.host.toast(op === 'undo' ? 'Nothing to undo' : 'Nothing to redo', 'info'));
     try {
       await (op === 'undo' ? ed.undo() : ed.redo());
     } catch (err) {

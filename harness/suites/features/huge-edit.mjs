@@ -1568,6 +1568,13 @@ test('huge edit: one engine: the page starts on an empty document; typed at once
   await page.locator('.hg-file').getByRole('button', { name: 'Input options' }).click();
   await page.getByRole('menuitem', { name: 'Try a sample' }).click();
   t.check(await until(page, () => /sample\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /"Ada Lovelace"/.test(document.querySelector('.hg-fe .ed textarea')?.value ?? ''), null, { timeout: 15_000 }), 'the sample opens there');
+  // Undo past the load brings back the typed document, Redo the sample (as the editor's undo does).
+  await page.locator('#hg-format').focus();
+  await page.keyboard.press(`${MOD}+z`);
+  t.check(await until(page, (v) => document.querySelector('.hg-fe .ed textarea')?.value === v && window.__vis('.hg-file .fname')?.textContent === 'Input', typed, { timeout: 15_000 }), 'Undo: the typed document back', await value());
+  await page.locator('#hg-format').focus();
+  await page.keyboard.press(`${MOD}+Shift+z`);
+  t.check(await until(page, () => /sample\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? ''), null, { timeout: 15_000 }), 'Redo: the sample again');
   await page.locator('.hg-file > [aria-label="Close file"]').click();
   t.check(await until(page, () => document.documentElement.hasAttribute('data-huge-blank') && !!window.__vis('.starts') && document.querySelector('.hg-fe .ed textarea')?.value === '', null, { timeout: 15_000 }), 'closed: an empty document, the ways to start shown');
   t.check(await until(page, () => !!document.activeElement?.closest('.hg-fe'), null, { timeout: 5000 }), 'its editor has the keys');
