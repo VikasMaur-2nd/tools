@@ -17,7 +17,7 @@ import type { CodeView } from '../engine/codeview';
 import { targetInfo } from '../engine/targets';
 import { kit } from './kit';
 import { utf8Bytes } from './utf8';
-import { MAX_DOCUMENT, oneEngine } from '../engine/rules';
+import { MAX_DOCUMENT, holdsEscapedJson, holdsJson, oneEngine } from '../engine/rules';
 import type { ReactNode } from 'react';
 import type { Portal } from './kit';
 import { fileKind, type Events, type InputSource } from '../analytics/events';
@@ -191,7 +191,7 @@ const convertOff = (job: ConvertJob) => oneShot<Converted>(() => new Worker(new 
 const xlsxOff = (text: string, lines: boolean, name: string) => oneShot<Blob | null>(() => new Worker(new URL('./xlsx.worker.ts', import.meta.url)), { text, lines, name });
 
 /** What reformat writes: Format input, Minify input, Sort keys (A to Z), Repair. */
-export type Reformat = 'format' | 'minify' | 'sort' | 'repair';
+export type Reformat = 'format' | 'minify' | 'sort' | 'repair' | 'unescape';
 
 /** A document written again in a worker of its own (format.worker.ts): `out` null when it isn't JSON. */
 /** The most the status bar's minified and compressed sizes are measured for (the document's bytes). */
@@ -308,6 +308,7 @@ export class HugeSession {
       docVer: 0,
       cmpSet: 0,
       sizes: null,
+      escaped: false,
       cmpText: '',
       cmpName: null,
       // (A file too big to convert here: Convert opens on the whole-file commands.)
@@ -471,11 +472,21 @@ export class HugeSession {
       const ed = this.keptEdit;
       this.keptEdit = false;
       if (size > KEEP_MAX) this.host.keepDoc(null, name, ed);
-      if (size > KEEP_MAX && !measure) return this.ui.get().sizes && this.ui.set({ sizes: null });
+      if (size > SIZES_MAX) return this.ui.set({ sizes: null, escaped: false });
       const ver = this.ui.get().docVer;
       const text = await this.wholeText();
       if (this.dead) return;
       if (size <= KEEP_MAX) this.host.keepDoc(text, name, ed);
+      // (JSON written as a string, as the normal path tells it: a string holding JSON, or escapes pasted without quotes.)
+      const head = text?.slice(0, 4000).trim() ?? '';
+      const kind = st.status?.kind;
+      let escaped = false;
+      try {
+        escaped = !!text && st.done && (kind === 'valid' ? head[0] === '"' && holdsJson(JSON.parse(text) as string) : !!kind && head.includes('\\"') && /^"?\s*[[{]/.test(head) && holdsEscapedJson(text));
+      } catch {
+        /* not one string */
+      }
+      if (escaped !== this.ui.get().escaped) this.ui.set({ escaped });
       if (!measure || text === null) return this.ui.set({ sizes: null });
       const r = await reformatOff({ text, indent: '', measure: true }).catch(() => null);
       if (!this.dead && this.ui.get().docVer === ver) this.ui.set({ sizes: r?.sizes ? { ...r.sizes, stale: false } : null });
@@ -1626,7 +1637,7 @@ export class HugeSession {
     if (st.jsonl || st.multi) return this.host.toast('Formatting in place works on one JSON value: Convert saves a formatted copy', 'info');
     const status = st.status?.kind ?? 'valid';
     if (kind === 'repair' && status === 'valid') return this.host.toast('Already valid JSON, nothing to repair', 'info');
-    if (kind !== 'repair' && status === 'error') return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
+    if (kind !== 'repair' && kind !== 'unescape' && status === 'error') return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
     const size = st.docSize ?? this.src.size;
     if (size > FORMAT_MAX) return this.host.toast(rt('Formatting in place works on files up to {max}: Convert saves a formatted copy', { max: rt.bytes(FORMAT_MAX) }), 'info');
     await this.fe?.flush();
@@ -1646,7 +1657,7 @@ export class HugeSession {
       const { text, bad } = await this.src.textAt(a, b, b - a + 8);
       // (Bytes that aren't UTF-8 would come back changed: not written again.)
       if (!bad?.length) {
-        r = await reformatOff({ text, indent: kind === 'minify' ? '' : this.host.indent, sortKeys: kind === 'sort', repair: kind === 'repair' });
+        r = await reformatOff({ text, indent: kind === 'minify' ? '' : this.host.indent, sortKeys: kind === 'sort', repair: kind === 'repair', unescape: kind === 'unescape' });
         same = r.out === text;
       }
     } catch (e) {
@@ -1654,8 +1665,8 @@ export class HugeSession {
     }
     if (this.dead) return;
     this.setEdit({ busy: false });
-    if (r.out === null) return this.host.toast('Can\'t do that yet. Fix the error first.', 'info');
-    const done = rt(kind === 'minify' ? 'Minified input' : kind === 'sort' ? 'Sorted keys' : 'Formatted input') + (r.fixed ? `${rt(' · ')}${rt.n(r.fixed, 'fixed {n} issue', 'fixed {n} issues')}` : '');
+    if (r.out === null) return this.host.toast(kind === 'unescape' ? 'This doesn\'t look like an escaped JSON string' : 'Can\'t do that yet. Fix the error first.', kind === 'unescape' ? 'err' : 'info');
+    const done = rt(kind === 'minify' ? 'Minified input' : kind === 'sort' ? 'Sorted keys' : kind === 'unescape' ? 'Unescaped' : 'Formatted input') + (r.fixed ? `${rt(' · ')}${rt.n(r.fixed, 'fixed {n} issue', 'fixed {n} issues')}` : '');
     if (same) return this.host.toast(`${done}${rt(' · ')}${rt('no changes')}`, 'info');
     if (await this.edit({ op: kind, a, b, text: r.out }, from)) {
       const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';

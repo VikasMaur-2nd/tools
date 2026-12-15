@@ -9,6 +9,7 @@ import '../json/requote';
 import { formatDoc, reindent } from '../json/format';
 import { parse } from '../json/parser';
 import { compressedSizes, type Codec } from '../engine/sizes';
+import { unescapeText } from '../engine/rules';
 
 export interface FormatJob {
   text: string;
@@ -17,6 +18,8 @@ export interface FormatJob {
   repair?: boolean;
   escape?: boolean;
   lines?: boolean;
+  /** JSON written as a string (or its escapes without the quotes): the JSON inside, strict, written with `indent`. */
+  unescape?: boolean;
   /** Only measured: the minified output's UTF-8 bytes and its compressed sizes (the status bar's), not sent back. */
   measure?: boolean;
 }
@@ -24,9 +27,21 @@ export interface FormatJob {
 export type Measured = { min: number } & Partial<Record<Codec, number>>;
 
 self.onmessage = async (e: MessageEvent<FormatJob>) => {
-  const { text, indent, sortKeys = false, repair = false, escape = false, lines = false, measure = false } = e.data;
+  const { text, indent, sortKeys = false, repair = false, escape = false, lines = false, measure = false, unescape = false } = e.data;
   let out: string | null = null;
   let fixed = 0;
+  if (unescape) {
+    let inner: string | null = null;
+    try {
+      const v: unknown = JSON.parse(text);
+      inner = typeof v === 'string' ? v : null;
+    } catch {
+      inner = unescapeText(text);
+    }
+    // (Strict, so prose in a string isn't read loosely into something else.)
+    const res = inner === null ? null : parse(inner);
+    return self.postMessage({ out: inner !== null && res?.root && !res.error && !res.issues.length ? formatDoc(inner, res, indent, false) : null, fixed: 0 });
+  }
   try {
     out = sortKeys || repair || lines ? null : reindent(text, indent);
     if (out === null) {

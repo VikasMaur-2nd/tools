@@ -81,7 +81,7 @@ export type EditOp =
   /** A value's new text: JSON (written as the document is), or anything else as typed (then the status says where it's wrong). */
   | ({ op: 'text'; path: Seg[]; text: string } & Which)
   /** The bytes [a, b) re-written as `text` (Format input, Minify input: the whole value re-indented). */
-  | { op: 'format' | 'minify' | 'sort' | 'repair'; a: number; b: number; text: string }
+  | { op: 'format' | 'minify' | 'sort' | 'repair' | 'unescape'; a: number; b: number; text: string }
   | { op: 'undo' }
   | { op: 'redo' }
   | { op: 'restore' }
@@ -252,6 +252,7 @@ export class HugeEditing {
       case 'minify':
       case 'sort':
       case 'repair':
+      case 'unescape':
         await ed.replace([{ a: op.a, b: op.b, text: op.text }], false);
         return { fx: {}, select: this.host.selPath(), selectAt: this.host.selAt?.() ?? null };
       case 'undo':

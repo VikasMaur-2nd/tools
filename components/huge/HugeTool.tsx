@@ -257,8 +257,27 @@ function ViewBar({ s }: { s: HugeSession }) {
 /** The normal path's banner: an error, or a fixable issue (several top-level values, for one), once known. */
 function ErrorBanner({ s }: { s: HugeSession }) {
   useHuge(s.ui, (u) => u.index);
+  // (JSON written as a string, as the normal path's banner offers: session.ts keepSoon.)
+  const escaped = useHuge(s.ui, (u) => u.escaped);
   const p = s.problem();
   const t = useT();
+  const unescape = (
+    <button type="button" className="btn sm accent" onClick={() => void s.reformat('unescape', 'banner')}>
+      {t('Unescape JSON')}
+    </button>
+  );
+  if (escaped && (!p || p.kind === 'warning')) {
+    return (
+      <div className="banner info" role="status" aria-live="polite">
+        <Icon name="braces" size={15} />
+        <span className="b-msg">
+          <b>{t('This is a JSON string that contains JSON')}</b>
+          <span>{t('Unescape it to view and edit the inner document.')}</span>
+        </span>
+        {unescape}
+      </div>
+    );
+  }
   if (!p || p.kind === 'warning') return null;
   const err = p.kind === 'error';
   return (
@@ -268,9 +287,17 @@ function ErrorBanner({ s }: { s: HugeSession }) {
         <b>{err ? t('Invalid JSON') : t('Not strict JSON')}</b>
         <span>{t('Ln {line}, Col {col}: {msg}', { line: t.num(p.line), col: t.num(p.col), msg: t.msg(p.msg) })}</span>
       </button>
-      <button type="button" className="btn sm" onClick={() => void s.gotoError()}>
-        {t('Go to error')}
-      </button>
+      {escaped ? (
+        unescape
+      ) : !err && s.editable ? (
+        <button type="button" className="btn sm accent" onClick={() => void s.reformat('repair', 'banner')} data-tip={t('Replace the input with the repaired JSON')}>
+          <Icon name="wand" size={14} /> {t('Repair input')}
+        </button>
+      ) : (
+        <button type="button" className="btn sm" onClick={() => void s.gotoError()}>
+          {t('Go to error')}
+        </button>
+      )}
     </div>
   );
 }

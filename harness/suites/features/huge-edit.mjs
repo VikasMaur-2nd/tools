@@ -104,7 +104,8 @@ test('huge edit: set a value from the tree, what is typed checked first, undo an
   t.check(await until(page, () => !document.querySelector('.hg-confirm') && !!window.__vis('.hg'), null), 'Cancel: still open');
   await page.locator('.hg-file .btn.icon[aria-label="Close file"]').click();
   await page.locator('.hg-confirm .btn', { hasText: 'Close without saving' }).click();
-  t.check(await until(page, () => !document.documentElement.hasAttribute('data-huge'), null), 'Close without saving: back to the editor');
+  // (tk:hugeMin 0 is one engine: an empty document there then.)
+  t.check(await until(page, () => !document.documentElement.hasAttribute('data-huge') || document.documentElement.hasAttribute('data-huge-blank'), null), 'Close without saving: the file goes, an empty document instead');
 });
 
 test('huge edit: a value as text in the normal editor; the document made invalid says where, fixed again', async (t) => {
@@ -1570,5 +1571,35 @@ test('huge edit: one engine: the page starts on an empty document; typed at once
   await page.locator('.hg-file > [aria-label="Close file"]').click();
   t.check(await until(page, () => document.documentElement.hasAttribute('data-huge-blank') && !!window.__vis('.starts') && document.querySelector('.hg-fe .ed textarea')?.value === '', null, { timeout: 15_000 }), 'closed: an empty document, the ways to start shown');
   t.check(await until(page, () => !!document.activeElement?.closest('.hg-fe'), null, { timeout: 5000 }), 'its editor has the keys');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});
+
+// JSON written as a string, as the normal path offers: Unescape JSON writes the JSON inside in place (one undo step);
+// escapes pasted without their quotes (invalid) are offered it too. A fixable document's banner offers Repair input.
+test('huge edit: a JSON string holding JSON offers Unescape JSON, in place; a fixable one Repair input', async (t) => {
+  const { page } = t;
+  const cases = [
+    ['escaped.json', JSON.stringify(JSON.stringify({ a: 1, b: [true] }))],
+    ['bare.json', JSON.stringify({ a: 1, b: [true] }).replace(/"/g, '\\"')],
+  ];
+  await t.open('/');
+  for (const [name, body] of cases) {
+    const p = join(dir, name);
+    writeFileSync(p, body);
+    await page.evaluate(() => localStorage.setItem('tk:hugeMin', '0'));
+    await page.locator('.app:visible input[type=file]').setInputFiles(p);
+    const button = page.locator('.hg .banner').getByRole('button', { name: 'Unescape JSON' });
+    t.check(await until(page, () => !!window.__vis('.hg .banner button.accent'), null, { timeout: 15_000 }), `${name}: Unescape offered`, await page.evaluate(() => window.__vis('.hg .banner')?.textContent));
+    await button.click();
+    t.check(await until(page, () => /^\{\n {2}"a": 1,\n {2}"b": \[\n {4}true\n {2}\]\n\}$/.test(document.querySelector('.hg-fe .ed textarea')?.value ?? ''), null, { timeout: 15_000 }), `${name}: the JSON inside, formatted`, await page.evaluate(() => document.querySelector('.hg-fe .ed textarea')?.value));
+    t.check(await until(page, () => !window.__vis('.hg .banner'), null, { timeout: 10_000 }), `${name}: no banner after`);
+  }
+  const loose = join(dir, 'loose.json');
+  writeFileSync(loose, "{a: 1, 'b': [true,],}");
+  await page.locator('.app:visible input[type=file]').setInputFiles(loose);
+  const repair = page.locator('.hg .banner').getByRole('button', { name: 'Repair input' });
+  t.check(await until(page, () => /Repair input/.test(window.__vis('.hg .banner')?.textContent ?? ''), null, { timeout: 15_000 }), 'fixable: Repair input offered', await page.evaluate(() => window.__vis('.hg .banner')?.textContent));
+  await repair.click();
+  t.check(await until(page, () => /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 15_000 }), 'repaired', await page.evaluate(() => document.querySelector('.hg-fe .ed textarea')?.value));
   t.check(!t.errors.length, 'no page errors', t.errors);
 });

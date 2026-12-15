@@ -27,6 +27,8 @@ export interface HugeUI {
   cmpSet: number;
   /** The document's minified and compressed sizes, as the normal status bar shows them (stale: an edit since). */
   sizes: { min: number; gzip?: number; brotli?: number; zstd?: number; stale: boolean } | null;
+  /** The document is JSON written as a string (valid, or its escapes pasted without quotes): Unescape is offered. */
+  escaped: boolean;
   /**
    * Convert: to a language or a format of the normal path's (`target`, its output in the view), or 'file' (whole-file
    * commands streamed to a file). `loading` while it converts; `error`: why there's no output; `too`: over CONVERT_MAX.
