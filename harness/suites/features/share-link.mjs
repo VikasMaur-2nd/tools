@@ -53,7 +53,8 @@ test('long links: whole, cut at 512,000 characters, broken elsewhere, in German'
   t.check(de.length === PASTED && got.some((x) => /Dieser Link wurde gekürzt/.test(x)), 'German: the translated message', { got, len: de.length });
 });
 
-test("sharing a 509 KB link warns about pasting; /integrate's warning and Open link", { timeout: 120_000 }, async (t) => {
+// (editorMax 0: the site's own, the 5 MB document in large-file mode, as it opens there.)
+test("sharing a 509 KB link warns about pasting; /integrate's warning and Open link", { timeout: 120_000, editorMax: 0 }, async (t) => {
   const { page, context } = t;
   await context.addInitScript(TOAST_RECORDER);
   // Open link points at the live site: serve it from this build instead.
