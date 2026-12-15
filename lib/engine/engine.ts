@@ -632,6 +632,7 @@ export class Engine {
       if (this.fromFile && this.fromFile.doc !== this.ed.version) this.fromFile = null;
     }
     if (kind !== 'set') this.requests[1]?.abort(); // (what was typed or pasted is newer than a document on its way)
+    if (kind !== 'set') this.presetDoc = false;
     // (One engine: typed before large-file mode's empty document shows, which takes it then.)
     this.typedOnly = kind === 'input' && (this.typedOnly || this.ed.length < 256) && this.inFmt === 'json' && oneEngine();
     this.loadSeq++; // Invalidate queued worker replies and unpacking as soon as typing resumes.
@@ -1540,7 +1541,9 @@ export class Engine {
    * Large-file mode's document as it is now, to keep for the next visit (null: too big to keep, MAX_PERSIST).
    * Kept when the page is left, or soon.
    */
-  keepDoc(text: string | null, name: string) {
+  keepDoc(text: string | null, name: string, edited = false) {
+    // (A landing page's sample is kept once it is edited, as the editor's: see persistenceAfterChange.)
+    if (edited) this.persistEnabled = true;
     this.hugeKept = text !== null && text.length <= MAX_PERSIST ? { text, name } : null;
     this.persistNow();
   }
@@ -1871,9 +1874,13 @@ export class Engine {
    */
   load(text: string, name: string | null, persist = true, outputFirst = false, file?: File, format: SourceFormat = name ? formatOfName(name) : this.inFmt, delimiter?: CsvDelimiter, source: InputSource = 'paste') {
     // One engine (see oneEngine): a JSON document goes to large-file mode, as a file of its text.
-    if (format === 'json' && oneEngine()) return void this.loadFile(file ?? new File([text], name ?? this.pastedName(text), { type: 'application/json' }), source);
+    if (format === 'json' && oneEngine() && !this.presetting) {
+      // (Kept for the next visit as the editor's would be: not a landing page's sample, until it's edited.)
+      this.persistEnabled = persistenceAfterLoad(this.persistEnabled, persist);
+      return void this.loadFile(file ?? new File([text], name ?? this.pastedName(text), { type: 'application/json' }), source);
+    }
     // (A document in the editor: huge mode's file goes, the empty one too.)
-    this.typedOnly = false;
+    this.typedOnly = this.presetDoc = false;
     this.blankCtl?.abort();
     this.huge?.close();
     // Line ends as the editor keeps them, before anything else reads the text: a tree's offsets (from a
@@ -2539,12 +2546,14 @@ export class Engine {
 
   /** `f` opened in large-file mode (lib/huge, loaded only now): it replaces the document there, the empty one included. */
   private openHuge(f: File, source: InputSource, signal: AbortSignal, asText = false, blank = false) {
+    // (A landing page's sample: its opening isn't reported, as the editor's isn't.)
+    const quiet = this.presetting;
     this.hugeOpening++;
     // (Keys typed meanwhile in the editor, or nobody's, are kept for it: catchKeys.)
     const active = globalThis.document?.activeElement;
     if (active !== undefined && !this.hugeLive() && (!active || active === document.body || active.closest('.pane-ed'))) this.catchKeys();
     return import('../huge/open')
-      .then((m) => m.openHuge(this, f, source, signal, asText, TallScroll, undefined, blank))
+      .then((m) => m.openHuge(this, f, source, signal, asText, TallScroll, undefined, blank, quiet))
       .then(
         (h) => {
           if (!h) return;
@@ -2572,7 +2581,25 @@ export class Engine {
    */
   private blankCtl: AbortController | null = null;
   startBlank = (ev?: Event) => {
-    if (this.dead || !oneEngine() || this.hugeLive() || this.hugeOpening || this.reading || (this.ed.text && !this.typedOnly)) return;
+    if (this.dead || !oneEngine() || this.hugeLive() || this.hugeOpening || this.reading) return;
+    // A landing page's sample, shown in the editor for a page only loaded: large-file mode's document now (quiet: its
+    // opening isn't reported; not kept for the next visit until edited), the editor emptied once it shows.
+    if (this.presetDoc && this.ed.text && this.inFmt === 'json') {
+      this.presetting = true;
+      try {
+        void this.openHuge(new File([this.ed.text], this.edName ?? 'sample.json', { type: 'application/json' }), 'sample', this.request(1)).then(() => {
+          if (this.hugeLive() && this.presetDoc) {
+            this.presetDoc = false;
+            this.ed.setValue('', 0, false);
+          }
+        });
+      } finally {
+        this.presetting = false;
+      }
+      if (ev) this.early?.take(ev);
+      return;
+    }
+    if (this.ed.text && !this.typedOnly) return;
     const c = (this.blankCtl = new AbortController());
     void this.openHuge(new File([], ''), 'paste', c.signal, false, true).finally(() => {
       if (this.blankCtl === c && !this.hugeLive()) this.blankCtl = null;
@@ -2635,6 +2662,8 @@ export class Engine {
    * shows (one engine). Cleared by any document that comes in.
    */
   private typedOnly = false;
+  /** The editor shows a landing page's sample, not yet large-file mode's (one engine: see startBlank). */
+  private presetDoc = false;
 
   /**
    * What was typed before large-file mode's empty document showed (one engine), taken by it: the editor's text and
@@ -4516,6 +4545,7 @@ export class Engine {
     this.presetting = true;
     try {
       this.load(p.initialText ?? '', p.initialFileName ?? null, false, false, undefined, p.input ?? formatOfName(p.initialFileName));
+      this.presetDoc = !!p.initialText;
       if (p.schema) store.set({ schemaIn: { seq: Date.now(), text: p.schema, sample: true } });
       if (s.view === 'convert') {
         this.setConvert({ target: s.target ?? 'typescript', rootName: s.rootName ?? 'Root', tsStyle: s.tsStyle ?? 'interface', flat: s.flat });

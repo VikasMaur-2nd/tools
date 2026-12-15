@@ -65,7 +65,7 @@ export interface HugeHost {
   /** Convert's target chosen here, kept as the normal tool's setting. */
   setConvertTarget(target: string): void;
   /** The document as it is now, kept for the next visit as the editor's is (null: too big to keep). */
-  keepDoc(text: string | null, name: string): void;
+  keepDoc(text: string | null, name: string, edited?: boolean): void;
   /** The Format view's output style chosen here, kept as the normal tool's settings (minify, escape). */
   setOutputStyle(style: OutputStyle): void;
   /** The normal Format view's JSON highlighter (rows that may start inside a string), for the minified outputs. */
@@ -127,6 +127,8 @@ export interface HugeOpen {
   copy: boolean;
   /** The page's empty document (one engine: Engine.startBlank), nothing opened: named nothing, its opening not reported. */
   blank?: boolean;
+  /** A landing page's sample: its opening isn't reported (the editor's isn't). */
+  quiet?: boolean;
 }
 
 /** A key or paste before the text editor is there to take it (see catchEarly): it acts there once it is. */
@@ -451,9 +453,12 @@ export class HugeSession {
   };
 
   private keepTimer = 0;
+  /** An edit since the document was last kept (a landing page's sample is kept from then: Engine.keepDoc). */
+  private keptEdit = false;
   /** The document kept for the next visit (as the editor keeps its own), once edits rest: when small enough (KEEP_MAX). */
-  private keepSoon() {
+  private keepSoon(edited = false) {
     clearTimeout(this.keepTimer);
+    this.keptEdit ||= edited;
     const sizes = this.ui.get().sizes;
     if (sizes && !sizes.stale) this.ui.set({ sizes: { ...sizes, stale: true } });
     this.keepTimer = window.setTimeout(async () => {
@@ -463,12 +468,14 @@ export class HugeSession {
       const size = st.docSize ?? this.src.size;
       // (Its sizes, as the normal status bar's: of strict JSON, one value, up to SIZES_MAX.)
       const measure = size > 0 && size <= SIZES_MAX && st.done && st.status?.kind === 'valid' && !st.jsonl && !st.multi;
-      if (size > KEEP_MAX) this.host.keepDoc(null, name);
+      const ed = this.keptEdit;
+      this.keptEdit = false;
+      if (size > KEEP_MAX) this.host.keepDoc(null, name, ed);
       if (size > KEEP_MAX && !measure) return this.ui.get().sizes && this.ui.set({ sizes: null });
       const ver = this.ui.get().docVer;
       const text = await this.wholeText();
       if (this.dead) return;
-      if (size <= KEEP_MAX) this.host.keepDoc(text, name);
+      if (size <= KEEP_MAX) this.host.keepDoc(text, name, ed);
       if (!measure || text === null) return this.ui.set({ sizes: null });
       const r = await reformatOff({ text, indent: '', measure: true }).catch(() => null);
       if (!this.dead && this.ui.get().docVer === ver) this.ui.set({ sizes: r?.sizes ? { ...r.sizes, stale: false } : null });
@@ -625,7 +632,7 @@ export class HugeSession {
 
   /** The huge_opened event, once: when indexing ends, or when the file is closed first. */
   private report(outcome: 'done' | 'error' | 'cancelled' | 'replaced') {
-    if (this.reported || this.meta.blank) return;
+    if (this.reported || this.meta.blank || this.meta.quiet) return;
     this.reported = true;
     const st = this.src.state();
     track('huge_opened', {
@@ -1480,7 +1487,7 @@ export class HugeSession {
     if (text) await this.fe?.reload();
     // Convert's output was of the document before: converted again (when it shows).
     this.ui.set({ docVer: this.ui.get().docVer + 1 });
-    this.keepSoon();
+    this.keepSoon(true);
     if (this.ui.get().view === 'schema') void this.feedSchema(true);
     if (this.outShown()) void this.runConvert();
   }
