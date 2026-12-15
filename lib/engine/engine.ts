@@ -2582,6 +2582,8 @@ export class Engine {
       .then(
         (h) => {
           if (!h) return;
+          // (Another load asked for since, a kept document's while a file opens: this one goes, the newer one stays.)
+          if (signal.aborted) return h.close();
           // (The empty document, opened after another arrived: that one stays.)
           if (blank && (this.hugeLive() || this.ed.text)) return h.close();
           if (!blank) this.blankCtl?.abort();

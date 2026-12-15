@@ -141,8 +141,9 @@ const HELPERS = () => {
 const IGNORED_CONSOLE = /_vercel\/|favicon|chrome:\/\/juggler\//;
 // The spec's benign notice when a ResizeObserver callback resizes what it observes (WebKit reports it
 // as an uncaught error on opening Compare, on main as on every branch); not an application failure.
-// WebKit also reports a Next.js route prefetch (`?_rsc=`) the page drops as it reloads as an access-control failure.
-const BENIGN_ERRORS = /ResizeObserver loop (completed with undelivered notifications|limit exceeded)|Fetch API cannot load \S+\?_rsc=\S+ due to access control checks/;
+// WebKit also reports a Next.js route prefetch (`?_rsc=`) the page drops as it reloads as an access-control failure,
+// and a fetch a reload drops as a bare failed load.
+const BENIGN_ERRORS = /ResizeObserver loop (completed with undelivered notifications|limit exceeded)|Fetch API cannot load \S+\?_rsc=\S+ due to access control checks|^(TypeError: )?NetworkError: Load failed$/;
 
 /**
  * A fresh context and page. Options: width, height, mobile, dark, locale, serviceWorkers ('block' by
