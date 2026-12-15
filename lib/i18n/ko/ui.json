@@ -494,6 +494,7 @@
   "toast.noShare": "이 브라우저는 공유 링크를 만들 수 없습니다",
   "toast.shareLinkTooLarge": "공유 링크가 너무 커서 열 수 없습니다",
   "toast.hugeShareMax": "이 파일은 공유 링크로 만들기에 너무 큽니다(브라우저는 약 2MB까지의 링크만 엽니다). 대신 파일로 공유하세요.",
+  "toast.readAsMax": "다른 형식으로 읽기는 최대 {max} 크기의 문서에서 작동합니다",
   "toast.sharedLoaded": "공유된 JSON을 불러왔습니다",
   "toast.linkLoadFailed": "링크를 열 수 없습니다. 연결을 확인한 다음 페이지를 새로고침해 주십시오.",
   "toast.sharedCompareLoaded": "공유된 비교를 불러왔습니다",

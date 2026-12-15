@@ -633,6 +633,8 @@
   "toast.shareLinkTooLarge": "That share link is too large to open",
   "toast.hugeShareMax": "This file is too large for a share link (browsers open links up to about 2 MB). Share it as a file instead.",
   "toast.hugeShareMax._context": "Toast in large-file mode when Share is used on a file too big to fit in a link (over 16 MB).",
+  "toast.readAsMax": "Reading as another format works with documents up to {max}",
+  "toast.readAsMax._context": "Toast when the input format picker (JSON, YAML, CSV, XML, TOML) is set to another format than JSON on a document too big to read that way. {max} is a size such as 64 MB.",
   "toast.sharedLoaded": "Loaded shared JSON",
   "toast.linkLoadFailed": "Couldn't open the link. Check your connection, then reload the page.",
   "toast.linkLoadFailed._context": "Error toast when a share link was opened but the part of the app that reads links could not be downloaded (usually offline before it was cached). The link stays in the address bar, so reloading opens it.",

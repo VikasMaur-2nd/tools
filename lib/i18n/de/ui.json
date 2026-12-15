@@ -501,6 +501,7 @@
   "toast.noShare": "Dein Browser kann keine Freigabelinks erstellen",
   "toast.shareLinkTooLarge": "Dieser Freigabelink ist zu groß zum Öffnen",
   "toast.hugeShareMax": "Diese Datei ist zu groß für einen Teilen-Link (Browser öffnen Links bis etwa 2 MB). Teile sie stattdessen als Datei.",
+  "toast.readAsMax": "Das Lesen als anderes Format funktioniert mit Dokumenten bis {max}",
   "toast.sharedLoaded": "Geteiltes JSON geladen",
   "toast.linkLoadFailed": "Der Link ließ sich nicht öffnen. Prüfe deine Verbindung und lade die Seite dann neu.",
   "toast.sharedCompareLoaded": "Geteilten Vergleich geladen",

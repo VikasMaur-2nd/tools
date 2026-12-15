@@ -508,6 +508,7 @@
   "toast.noShare": "Tu navegador no puede crear enlaces para compartir",
   "toast.shareLinkTooLarge": "El enlace para compartir es demasiado grande para abrirlo",
   "toast.hugeShareMax": "Este archivo es demasiado grande para un enlace para compartir (los navegadores abren enlaces de hasta unos 2 MB). Compártelo como archivo.",
+  "toast.readAsMax": "Leer como otro formato funciona con documentos de hasta {max}",
   "toast.sharedLoaded": "JSON compartido cargado",
   "toast.linkLoadFailed": "No se pudo abrir el enlace. Revisa tu conexión y luego recarga la página.",
   "toast.sharedCompareLoaded": "Comparación compartida cargada",

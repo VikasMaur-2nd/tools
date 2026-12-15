@@ -78,6 +78,8 @@ export interface HugeHost {
   takeTyped(blank: boolean): { text: string; caret: number; keys: EarlyKey[] } | null;
   /** Nothing left to undo (or redo) here: the document a load replaced back (or the loaded one again). True: done. */
   undoHugeLoad(op: 'undo' | 'redo'): boolean;
+  /** A whole document pasted over everything here: true if the tool opens it elsewhere (a JWT, decoded in the editor). */
+  pasteDoc(text: string): boolean;
 }
 
 /** What the engine asks of huge mode while it is open (once closed, it takes nothing: every answer is false). */
@@ -561,6 +563,11 @@ export class HugeSession {
     return this.dead;
   }
 
+  /** The name files made of it start from: the document's ('data.json' for one typed or pasted, as the editor's). */
+  get fileName() {
+    return this.meta.name || 'data.json';
+  }
+
   /** Runs `f` when the session closes (a decompressed file's storage is let go then). */
   onClose(f: () => void) {
     if (this.dead) f();
@@ -865,7 +872,7 @@ export class HugeSession {
       const blob = await g.exportImage({ format, area: 'all', background: 'theme', scale: 2 });
       if (this.dead) return;
       track('feature_used', { feature: format === 'png' ? 'graph_export_png' : 'graph_export_svg' });
-      this.host.saveBlob(blob, `${this.meta.name.replace(/\.[^.]+$/, '')}-graph.${format}`);
+      this.host.saveBlob(blob, `${this.fileName.replace(/\.[^.]+$/, '')}-graph.${format}`);
     } catch (e) {
       // (Why, as the normal tool says it: a canvas too big for this browser, and the like.)
       if (this.dead) return;
@@ -1238,7 +1245,7 @@ export class HugeSession {
     if (!node) return this.host.toast('Select a value to save it as a file', 'info');
     if (node.end < 0) return this.host.toast('That value is still being indexed. Try again once it is.', 'info');
     track('feature_used', { feature: 'download_output' });
-    const base = this.meta.name.replace(/\.[^.]+$/, '');
+    const base = this.fileName.replace(/\.[^.]+$/, '');
     const last = path?.length ? String(path[path.length - 1]).replace(/[^\w.-]+/g, '_').slice(0, 40) : '';
     try {
       // (The document's bytes: its edits too. A Blob of the file's slices and the edits', nothing copied.)
@@ -1995,7 +2002,7 @@ export class HugeSession {
       this.host.toast('The file is still being read: it can be saved once it is', 'info');
       return false;
     }
-    const name = this.meta.name;
+    const name = this.fileName;
     const plan = await planSave<FileSystemFileHandle>({
       as,
       name,
@@ -2239,6 +2246,11 @@ export class HugeSession {
     this.closers.push(stop);
     this.autoEdit();
     return true;
+  }
+
+  /** A paste over the whole document (HugeFormatEdit): true if the tool opens it as a document of its own (see HugeHost). */
+  pasteDoc(text: string) {
+    return !this.dead && this.host.pasteDoc(text);
   }
 
   /** The text editor is there (components/huge/HugeFormatEdit.tsx): what was typed before, and the keys caught since. */

@@ -494,6 +494,7 @@
   "toast.noShare": "你的浏览器无法创建分享链接",
   "toast.shareLinkTooLarge": "这个分享链接太大，无法打开",
   "toast.hugeShareMax": "此文件太大，无法生成分享链接（浏览器最多打开约 2 MB 的链接）。请改为以文件形式分享。",
+  "toast.readAsMax": "以其他格式读取仅适用于不超过 {max} 的文档",
   "toast.sharedLoaded": "已加载分享的 JSON",
   "toast.linkLoadFailed": "无法打开链接。请检查网络连接，然后重新加载页面。",
   "toast.sharedCompareLoaded": "已加载分享的对比",

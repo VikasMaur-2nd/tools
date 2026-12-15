@@ -284,7 +284,15 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
     };
     // A paste is bounded: past it, said why (the window's editor would hold it, and the core's history keep it).
     const onPaste = (e: ClipboardEvent) => {
-      const n = e.clipboardData?.getData('text/plain').length ?? 0;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      const n = text.length;
+      // (Over the whole document, or into an empty one: a JWT opens decoded, as the editor does.)
+      const whole = !!ed && (end() === 0 || (tw.line === 0 && tw.end >= end() && ed.selection[0] === 0 && ed.selection[1] === ed.text.length));
+      if (whole && n <= PASTE_MAX && s.pasteDoc(text)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (n <= PASTE_MAX) return;
       e.preventDefault();
       e.stopPropagation();

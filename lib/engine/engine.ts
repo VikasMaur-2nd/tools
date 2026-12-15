@@ -1678,6 +1678,27 @@ export class Engine {
   /** Reads the input as `format` (YAML, CSV, XML, TOML or JSON): the text stays as it is, the views show its JSON. */
   setInput(format: SourceFormat) {
     this.flushLoad();
+    // One engine: another format is read in the editor (large-file mode reads JSON only, yet), JSON goes back there.
+    if (oneEngine() && this.hugeLive() && format !== 'json') {
+      const h = this.huge!;
+      void h.text().then((text) => {
+        if (text === null) return this.toast(rt('Reading as another format works with documents up to {max}', { max: rt.bytes(64 * 1024 * 1024) }), 'info');
+        if (!h.live()) return;
+        track('feature_used', { feature: 'input_format', value: format });
+        this.load(text, h.name() || null, true, false, undefined, format);
+      });
+      return;
+    }
+    if (oneEngine() && format === 'json' && this.inFmt !== 'json' && this.ed.text) {
+      track('feature_used', { feature: 'input_format', value: format });
+      // (The editor emptied once large-file mode has it, read as JSON again: nothing of it comes back on a close.)
+      const sent = this.ed.text;
+      return void this.loadFile(new File([sent], this.edName ?? '', { type: 'application/json' }), 'paste').then(() => {
+        if (!this.hugeLive() || this.ed.text !== sent) return;
+        this.setInputFormat('json', false);
+        this.ed.setValue('', 0, false);
+      });
+    }
     if (format === this.inFmt) return;
     track('feature_used', { feature: 'input_format', value: format });
     // (One undo step: Undo reads the text as it was read before.)
@@ -1874,10 +1895,12 @@ export class Engine {
    */
   load(text: string, name: string | null, persist = true, outputFirst = false, file?: File, format: SourceFormat = name ? formatOfName(name) : this.inFmt, delimiter?: CsvDelimiter, source: InputSource = 'paste') {
     // One engine (see oneEngine): a JSON document goes to large-file mode, as a file of its text.
-    if (format === 'json' && oneEngine() && !this.presetting) {
+    // (A JWT is decoded in the editor, yet.)
+    if (format === 'json' && oneEngine() && !this.presetting && !(text.length <= 1_000_000 && JWT_RE.test(text.trim()))) {
       // (Kept for the next visit as the editor's would be: not a landing page's sample, until it's edited.)
       this.persistEnabled = persistenceAfterLoad(this.persistEnabled, persist);
-      return void this.loadFile(file ?? new File([text], name ?? this.pastedName(text), { type: 'application/json' }), source);
+      // (Typed or pasted: named nothing, as the editor's document.)
+      return void this.loadFile(file ?? new File([text], name ?? '', { type: 'application/json' }), source);
     }
     // (A document in the editor: huge mode's file goes, the empty one too.)
     this.typedOnly = this.presetDoc = false;
@@ -2692,6 +2715,14 @@ export class Engine {
   /** The editor shows a landing page's sample, not yet large-file mode's (one engine: see startBlank). */
   private presetDoc = false;
 
+  /** A whole document pasted there (one engine): a JWT is decoded in the editor, yet. True: it went there. */
+  pasteDoc(text: string): boolean {
+    if (!(text.length <= 1_000_000 && JWT_RE.test(text.trim()))) return false;
+    noteLoad('paste');
+    this.load(text, null, true, false, undefined, 'json');
+    return true;
+  }
+
   /**
    * What was typed before large-file mode's empty document showed (one engine), taken by it: the editor's text and
    * caret (typed where keys aren't caught: a phone's keyboard), and the keys kept meanwhile (see catchKeys).
@@ -2719,7 +2750,7 @@ export class Engine {
     // (A .gz file is decompressed there too: to the editor when it is small.)
     // (One engine: every JSON document, and a file opened as text.)
     const conv = CONVERTED_NAME.test(f.name) && !asText;
-    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(conv) || (!conv && oneEngine()) || /\.gz$/i.test(f.name)) return void this.openHuge(f, source, signal, asText);
+    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(conv) || (!conv && oneEngine()) || /\.gz$/i.test(f.name)) return this.openHuge(f, source, signal, asText);
     // A big file shows it is being opened while it is read too.
     const before = store.get().status;
     let reading: Status | null = null;
@@ -2776,8 +2807,9 @@ export class Engine {
    * the document it had, back when huge mode's file is closed. True if it went there.
    */
   private bigPaste = (text: string, source: InputSource = 'paste') => {
-    const name = this.pastedName(text);
-    if (text.length <= editorLimit(CONVERTED_NAME.test(name))) return false;
+    // (One engine: a JSON paste is named nothing there, as the editor's.)
+    const name = oneEngine() && this.pastedName(text).endsWith('.json') ? '' : this.pastedName(text);
+    if (text.length <= editorLimit(CONVERTED_NAME.test(name)) || (text.length <= 1_000_000 && JWT_RE.test(text.trim()))) return false;
     // (Its huge_opened event says it was pasted.)
     void this.loadFile(new File([text], name, { type: 'text/plain' }), source);
     return true;

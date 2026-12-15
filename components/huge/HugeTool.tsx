@@ -44,6 +44,24 @@ function IconBtn({ icon, label, onClick, on, tip }: { icon: IconName; label: str
 
 // ── File bar and progress ───────────────────────────────────────────────────
 
+/** What the input is read as (one engine: another format than JSON is read in the editor, until large-file mode reads it). */
+function FormatPick() {
+  const t = useT();
+  return (
+    <label className="pick fmt-pick" data-tip={t('Read the input as JSON, YAML, CSV, XML or TOML')}>
+      <span className="sr-only">{t('Input format')}</span>
+      <select value="json" onChange={(e) => act((en) => en.setInput(e.target.value as 'json'))}>
+        {['JSON', 'YAML', 'CSV', 'XML', 'TOML'].map((f) => (
+          <option key={f} value={f.toLowerCase()}>
+            {f}
+          </option>
+        ))}
+      </select>
+      <Icon name="down" size={12} />
+    </label>
+  );
+}
+
 function FileBar({ s }: { s: HugeSession }) {
   const name = useHuge(s.ui, (u) => u.name);
   const size = useHuge(s.ui, (u) => u.size);
@@ -64,6 +82,7 @@ function FileBar({ s }: { s: HugeSession }) {
           t('Input')
         )}
       </span>
+      {oneEngine() && <FormatPick />}
       <span className="grow" />
       <EditButtons s={s} />
       {/* (As the normal path's: the document in a link, made from its text: up to 16 MB, engine.ts HUGE_SHARE_MAX.) */}

@@ -508,6 +508,7 @@
   "toast.noShare": "Votre navigateur ne peut pas créer de liens de partage",
   "toast.shareLinkTooLarge": "Ce lien de partage est trop volumineux pour être ouvert",
   "toast.hugeShareMax": "Ce fichier est trop volumineux pour un lien de partage (les navigateurs ouvrent les liens jusqu’à environ 2 Mo). Partagez-le plutôt en tant que fichier.",
+  "toast.readAsMax": "La lecture dans un autre format fonctionne pour les documents jusqu’à {max}",
   "toast.sharedLoaded": "JSON partagé chargé",
   "toast.linkLoadFailed": "Impossible d'ouvrir le lien. Vérifiez votre connexion, puis rechargez la page.",
   "toast.sharedCompareLoaded": "Comparaison partagée chargée",
