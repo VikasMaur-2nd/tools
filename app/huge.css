@@ -110,8 +110,8 @@ html[data-huge-sch] .panes > .hg {
 html[data-huge] .pane-ed,
 html[data-huge] .pane-cmp,
 html[data-huge] .pane-view,
-html[data-huge] .watermark,
-html[data-huge] .starts,
+html[data-huge]:not([data-huge-blank]) .watermark,
+html[data-huge]:not([data-huge-blank]) .starts,
 html[data-huge] .statusbar > .sb-l:not(.hg-sb),
 html[data-huge]:not([data-huge-edit]) .statusbar .cursor {
   display: none;
@@ -141,17 +141,6 @@ html[data-huge]:not([data-huge-edit]) .statusbar .cursor {
   color: var(--muted);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-}
-
-.hg-badge {
-  flex: none;
-  padding: 2px 7px;
-  border: 1px solid var(--line-2);
-  border-radius: 5px;
-  color: var(--fg-2);
-  font: 600 11px/1.2 var(--font-ui);
-  letter-spacing: 0.02em;
-  cursor: default;
 }
 
 /* Indexing: a thin bar under the file bar. */

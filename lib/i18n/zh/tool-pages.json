@@ -1607,7 +1607,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "89282a90b2ad",
+    "hash": "922694db0fe5",
     "title": "大 JSON 文件查看器：可打开数 GB 文件",
     "description": "在浏览器中打开数 GB 的 JSON 和 JSON Lines 文件。边读取边浏览，可搜索、编辑、拆分或转换为 CSV，无需上传。",
     "heading": "大 JSON 文件查看器",

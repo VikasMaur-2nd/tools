@@ -1540,3 +1540,33 @@ test('huge edit: a double click on a minified file\'s one line offers Format; fo
   t.check(/Edited · 1 change/.test(await edited(page)), 'one change, undoable', await edited(page));
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
+
+// One engine (tk:hugeMin 0: the editor takes no document): the page starts on large-file mode's empty document at the
+// first sign of a visitor (nothing for a page only loaded), keys typed while it opens all go there, in order (brackets
+// closed and typed over as there); a sample opens there; closing it gives an empty document again, its start buttons.
+test('huge edit: one engine: the page starts on an empty document; typed at once, a sample, closed: empty again', async (t) => {
+  const { page } = t;
+  await t.open('/');
+  await page.evaluate(() => {
+    localStorage.setItem('tk:hugeMin', '0');
+    localStorage.removeItem('jf:doc');
+    localStorage.removeItem('jf:file');
+  });
+  await page.reload();
+  await page.waitForFunction(() => performance.getEntriesByName('tk:engine').length > 0);
+  t.check(!(await page.evaluate(() => document.documentElement.hasAttribute('data-huge'))), 'nothing opened for a page only loaded');
+  const typed = '[1, 2, {"a": "typed at once"}]';
+  await page.keyboard.type(typed, { delay: 10 });
+  const value = () => page.evaluate(() => document.querySelector('.hg-fe .ed textarea')?.value ?? null);
+  t.check(await until(page, (v) => document.querySelector('.hg-fe .ed textarea')?.value === v, typed, { timeout: 15_000 }), 'every key typed there, in order', await value());
+  t.check(await until(page, () => /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 10_000 }), 'checked', await page.evaluate(() => window.__vis('.hg-sb')?.textContent));
+  t.check(await page.evaluate(() => window.__vis('.hg-file .fname')?.textContent === 'Input' && !window.__vis('.hg-file [aria-label="Close file"]')), 'named as the editor\'s document, nothing to close');
+  t.check(await page.evaluate(() => document.querySelector('.pane-ed textarea')?.value === ''), 'nothing left in the editor');
+  await page.locator('.hg-file').getByRole('button', { name: 'Input options' }).click();
+  await page.getByRole('menuitem', { name: 'Try a sample' }).click();
+  t.check(await until(page, () => /sample\.json/.test(window.__vis('.hg-file .fname')?.textContent ?? '') && /"Ada Lovelace"/.test(document.querySelector('.hg-fe .ed textarea')?.value ?? ''), null, { timeout: 15_000 }), 'the sample opens there');
+  await page.locator('.hg-file > [aria-label="Close file"]').click();
+  t.check(await until(page, () => document.documentElement.hasAttribute('data-huge-blank') && !!window.__vis('.starts') && document.querySelector('.hg-fe .ed textarea')?.value === '', null, { timeout: 15_000 }), 'closed: an empty document, the ways to start shown');
+  t.check(await until(page, () => !!document.activeElement?.closest('.hg-fe'), null, { timeout: 5000 }), 'its editor has the keys');
+  t.check(!t.errors.length, 'no page errors', t.errors);
+});

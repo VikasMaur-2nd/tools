@@ -1616,7 +1616,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "89282a90b2ad",
+    "hash": "922694db0fe5",
     "title": "Visor de archivos JSON grandes de varios GB",
     "description": "Abre archivos JSON y JSON Lines de muchos gigabytes en tu navegador. Explora mientras se leen, busca, edita, divide o convierte a CSV, sin subir nada.",
     "heading": "Visor de archivos JSON grandes",

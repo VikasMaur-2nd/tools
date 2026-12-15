@@ -347,7 +347,7 @@ export const TOOL_PAGES: ToolPage[] = [
     sample: records,
     exampleLabel: 'A small sample stands in for your file here. Open your own: above 1 MB it opens in large-file mode, which shows its reading progress in the status bar and then the file’s size, lines and nodes.',
     steps: [
-      'Choose Open file (Ctrl+O, or ⌘O on a Mac), or drag the file onto the page. A file over 1 MB opens in large-file mode, marked Large file. A .json.gz or .jsonl.gz file is decompressed first.',
+      'Choose Open file (Ctrl+O, or ⌘O on a Mac), or drag the file onto the page. A file over 1 MB opens in large-file mode. A .json.gz or .jsonl.gz file is decompressed first.',
       'Browse at once: the status bar shows how much is indexed and the time left. Expand the Tree, or switch to Format, Table or Graph. Big arrays show 1,000 items at a time, with Show next and Go to index.',
       'Press Ctrl+F (⌘F) to search the whole file, or Ctrl+G (⌘G) to go to a line, a row or a path such as $.records[120000].email.',
       'Open Shape to see the types, counts and values of every path across all records, or Convert to write CSV, JSON Lines, split parts or the records that match your conditions to a new file.',

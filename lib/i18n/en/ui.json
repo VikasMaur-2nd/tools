@@ -1273,8 +1273,6 @@
   "cmd.graph-copy.terms": "clipboard picture png screenshot",
   "app.hugeLargeFile": "Large file",
   "app.hugeLargeFile._context": "Large-file mode: a badge next to the file name, and the label of its viewer. Shown for files too big for the editor (from 1 MB to many GB). Very short.",
-  "app.hugeBadgeTip": "Read a window at a time, so files of any size open, and edited without loading them whole.",
-  "app.hugeBadgeTip._context": "Tooltip of the 'Large file' badge.",
   "app.hugeCloseFile": "Close file",
   "app.hugeCloseFile._context": "Menu item and button: closes the large file and goes back to the editor.",
   "app.hugeCloseTip": "Close the file and go back to the editor",

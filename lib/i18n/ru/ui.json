@@ -1108,7 +1108,6 @@
   "cmd.graph-export.terms": "скачать png jpeg jpg svg изображение сохранить",
   "cmd.graph-copy.terms": "буфер обмена изображение png скриншот",
   "app.hugeLargeFile": "Большой файл",
-  "app.hugeBadgeTip": "Читается по частям, поэтому открываются файлы любого размера и правятся без полной загрузки.",
   "app.hugeCloseFile": "Закрыть файл",
   "app.hugeCloseTip": "Закрыть файл и вернуться в редактор",
   "app.hugeOpenInEditor": "Открыть в редакторе",

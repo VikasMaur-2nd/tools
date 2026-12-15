@@ -17,7 +17,7 @@ import type { CodeView } from '../engine/codeview';
 import { targetInfo } from '../engine/targets';
 import { kit } from './kit';
 import { utf8Bytes } from './utf8';
-import { MAX_DOCUMENT } from '../engine/rules';
+import { MAX_DOCUMENT, oneEngine } from '../engine/rules';
 import type { ReactNode } from 'react';
 import type { Portal } from './kit';
 import { fileKind, type Events, type InputSource } from '../analytics/events';
@@ -74,6 +74,8 @@ export interface HugeHost {
   hugeDoc: { id: number; text: string; jump(at: number, focus: boolean): void } | null;
   readonly docWatch: ((doc: { text: string | null; id: number } | null) => void) | null;
   hugeSchema(on: boolean, view?: Exclude<HugeView, 'shape' | 'schema'>): void;
+  /** What was typed in the editor before the empty document showed (one engine), and its caret: taken from it. */
+  takeTyped(blank: boolean): { text: string; caret: number; keys: EarlyKey[] } | null;
 }
 
 /** What the engine asks of huge mode while it is open (once closed, it takes nothing: every answer is false). */
@@ -123,7 +125,12 @@ export interface HugeOpen {
   file: Blob;
   /** A copy made for huge mode (a .gz file decompressed): Save makes a new file, never offers to overwrite it. */
   copy: boolean;
+  /** The page's empty document (one engine: Engine.startBlank), nothing opened: named nothing, its opening not reported. */
+  blank?: boolean;
 }
+
+/** A key or paste before the text editor is there to take it (see catchEarly): it acts there once it is. */
+export type EarlyKey = { init: KeyboardEventInit; key: string; mod: boolean } | { paste: string };
 
 /** Where an edit was asked from (the huge_edit event). */
 export type EditFrom = Events['huge_edit']['from'];
@@ -267,7 +274,8 @@ export class HugeSession {
     const index = src.state();
     // (Starts in the view the tool shows, when huge mode has it.)
     const shown = store.get().settings.view;
-    const view = shown === 'format' || shown === 'tree' || shown === 'table' ? shown : 'tree';
+    // (One engine: every document here, opened in the view the tool shows, Format first.)
+    const view = shown === 'format' || shown === 'tree' || shown === 'table' ? shown : oneEngine() ? (shown === 'graph' || shown === 'convert' ? shown : 'format') : 'tree';
     this.ui = new HugeStore({
       name: meta.name,
       size: src.size,
@@ -487,7 +495,7 @@ export class HugeSession {
       const e = src.state().edit;
       // (Whether they are, as the core says: not when too big, or a write failed.)
       const kept = await src.destroy();
-      if (back || !e?.edited) return;
+      if (back || !e?.edited || meta.blank || !meta.name) return;
       if (kept) host.toast(rt.n(e.steps, 'Your {n} unsaved change to {name} is kept: reopen it to restore it', 'Your {n} unsaved changes to {name} are kept: reopen it to restore them', { name: meta.name }), 'info', undefined, 8000);
       else host.toast(rt.n(e.steps, 'Your {n} unsaved change to {name} couldn’t be kept', 'Your {n} unsaved changes to {name} couldn’t be kept', { name: meta.name }), 'err', undefined, 10_000);
     })();
@@ -601,7 +609,7 @@ export class HugeSession {
 
   /** The huge_opened event, once: when indexing ends, or when the file is closed first. */
   private report(outcome: 'done' | 'error' | 'cancelled' | 'replaced') {
-    if (this.reported) return;
+    if (this.reported || this.meta.blank) return;
     this.reported = true;
     const st = this.src.state();
     track('huge_opened', {
@@ -2083,7 +2091,7 @@ export class HugeSession {
    * a copy made for huge mode (a .gz file's, removed when the session closes), without unsaved edits.
    */
   get fitsEditor() {
-    return this.meta.size <= MAX_DOCUMENT && !this.meta.copy && !this.ui.get().edit?.edited;
+    return this.meta.size <= MAX_DOCUMENT && !this.meta.copy && !this.ui.get().edit?.edited && !oneEngine();
   }
 
   /** Opens the file in the editor instead, with every tool there (it holds the document whole: several times the memory). */
@@ -2143,7 +2151,64 @@ export class HugeSession {
     const input = this.input;
     const e = this.ui.get().edit;
     if (this.dead || this.ui.get().fe || this.feOff || !this.editing || !input || !e || e.saving || e.busy || !this.src.state().done) return;
-    this.ui.set({ fe: { id: ++this.feSeq, at: Math.max(0, input.currentAt), top: input.scrollTop, focus: false }, feInfo: null });
+    this.ui.set({ fe: { id: ++this.feSeq, at: Math.max(0, input.currentAt), top: input.scrollTop, focus: !!this.early }, feInfo: null });
+  }
+
+  // ── The page's empty document (one engine) ─────────────────────────────
+
+  /** What the editor had typed when this showed, and the keys since, until the text editor takes them (takeEarly). */
+  private early: { text: string; caret: number; keys: EarlyKey[]; stop: () => void } | null = null;
+
+  /**
+   * Shown as the page's empty document (HugeTool): what was typed in the editor meanwhile comes here, and with it the
+   * keys, which the text editor gets once it is there (keys typed in between are caught, not lost to a hidden editor).
+   */
+  shown(): boolean {
+    if (this.dead) return false;
+    if (this.early) return true;
+    const typed = this.host.takeTyped(!!this.meta.blank);
+    const active = document.activeElement;
+    // (The keys were the editor's, or nobody's: the page's editor takes them, as it does when the page loads. A file
+    // opened: only when keys were typed while it opened.)
+    if (!typed && (!this.meta.blank || (active && active !== document.body && !(active instanceof HTMLElement && active.closest('.pane-ed'))))) return false;
+    const keys: EarlyKey[] = typed?.keys ?? [];
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || /^(Shift|Control|Alt|Meta|CapsLock|Escape|Tab|Process|Dead|Unidentified|F\d+)$/.test(e.key)) return;
+      // (Paste comes as its own event, below; the tool's shortcuts stay its own.)
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      keys.push({ init: { key: e.key, code: e.code, shiftKey: e.shiftKey, bubbles: true, cancelable: true }, key: e.key, mod: false });
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (!text || text.length > PASTE_MAX) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      keys.push({ paste: text });
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('paste', onPaste, true);
+    // (Not taken after a while, the editor not opening: let go, the keys where they fall.)
+    const timer = setTimeout(() => this.takeEarly(), 5000);
+    const stop = () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('paste', onPaste, true);
+    };
+    this.early = { text: typed?.text ?? '', caret: typed?.caret ?? 0, keys, stop };
+    this.closers.push(stop);
+    this.autoEdit();
+    return true;
+  }
+
+  /** The text editor is there (components/huge/HugeFormatEdit.tsx): what was typed before, and the keys caught since. */
+  takeEarly(): { text: string; caret: number; keys: EarlyKey[] } | null {
+    const e = this.early;
+    if (!e) return null;
+    this.early = null;
+    e.stop();
+    return e;
   }
 
   /** Leaves the Format view's editing: what's typed goes first; the views read the document again. */

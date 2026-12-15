@@ -10,6 +10,10 @@ import { NO_VALUE, parse, type ParseResult } from '../lib/json/parser';
 import { diffResults } from './oracle/compare';
 import { paired } from '../lib/engine/store';
 
+// The editor's own tests: it takes documents up to 300 MB here (tk:hugeMin, as the harness's editorMax), not the 1 MB a
+// desktop's editor takes now. (rules.ts runs outside the engine's sandbox, so it reads Node's storage.)
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => (k === 'tk:hugeMin' ? String(300 * 1024 * 1024) : null), setItem() {}, removeItem() {} } });
+
 /** A body's bytes, as File gives them (`stream`), from its text (a rejected text: the stream fails). */
 const streamOf = (text: string | Promise<string>) => new ReadableStream<Uint8Array>({
   async start(c) {

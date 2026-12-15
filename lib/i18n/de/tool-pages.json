@@ -1627,7 +1627,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "89282a90b2ad",
+    "hash": "922694db0fe5",
     "title": "Große JSON-Datei öffnen, auch mehrere GB groß",
     "description": "Öffne JSON- und JSON-Lines-Dateien mit vielen GB im Browser. Schon beim Einlesen ansehen, suchen, bearbeiten, aufteilen oder in CSV umwandeln, ohne Upload.",
     "heading": "Große JSON-Datei öffnen",

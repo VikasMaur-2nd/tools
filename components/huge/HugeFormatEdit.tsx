@@ -14,7 +14,7 @@ import { PRIVATE } from '@/lib/analytics';
 import { useT } from '@/lib/i18n/react';
 import { kit } from '@/lib/huge/kit';
 import { PASTE_MAX, TextWindow } from '@/lib/huge/text-window';
-import type { HugeSession } from '@/lib/huge/session';
+import type { EarlyKey, HugeSession } from '@/lib/huge/session';
 import type { HugeStore, HugeUI } from '@/lib/huge/state';
 import { LH, type Editor } from '@/lib/engine/editor';
 
@@ -41,6 +41,8 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
   const [state, setState] = useState<'loading' | 'ready'>('loading');
   const edRef = useRef<Editor | null>(null);
   const wrap = useHuge(s.ui, (u) => u.wrap);
+  // (An empty document says what it's for, as the editor does.)
+  const empty = useHuge(s.ui, (u) => u.size === 0);
   // (Wrap turned on or off: the editor keeps its top line.)
   useEffect(() => edRef.current?.setWrap(wrap), [wrap]);
 
@@ -116,8 +118,9 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
     // The document's error, marked where it is in the window (each state: only when it moved).
     let marked = -2;
     const mark = () => {
-      const st = s.src.state().status;
-      const p = ed && st && st.kind !== 'valid' ? tw.offsetOf(st.at) : -1;
+      const { status: st, docSize } = s.src.state();
+      // (Empty: nothing wrong yet, as in a new editor.)
+      const p = ed && st && st.kind !== 'valid' && (docSize ?? s.src.size) > 0 ? tw.offsetOf(st.at) : -1;
       if (p === marked || !ed) return;
       marked = p;
       ed.setDiagnostics(p >= 0 ? [{ p, cls: 'me' }] : []);
@@ -143,7 +146,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
     };
     // Keys and pastes while the window is read again (or goes back to the caret) are held, then act on the new
     // window in order: typed into the old one, they'd be lost with it.
-    type Held = { init: KeyboardEventInit; key: string; mod: boolean } | { paste: string };
+    type Held = EarlyKey;
     let held: Held[] | null = null;
     const replay = (h: Held) => {
       const ta = el.querySelector('textarea');
@@ -153,6 +156,8 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       const k = new KeyboardEvent('keydown', init);
       ta.dispatchEvent(k);
       if (k.defaultPrevented || mod) return;
+      // (A character typed as the browser types it, so the editor's own typing applies: a closing bracket typed over.)
+      if ([...key].length === 1 && document.activeElement === ta && document.execCommand('insertText', false, key)) return;
       const [a, b] = ed.selection;
       const text = ed.text;
       if ([...key].length === 1) ed.replace(a, b, key, a + key.length);
@@ -330,9 +335,18 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
       }
       const off = Math.max(0, tw.offsetOf(at));
       const had = document.activeElement;
+      // (Seen now, before React says so: a hidden editor can't take the keys.)
+      el.parentElement?.classList.remove('hg-fe-wait');
       made.select(off, off, true);
       if (focus) made.focus();
       else if (had instanceof HTMLElement && had !== document.activeElement) had.focus({ preventScroll: true });
+      // (The page's empty document, just shown: what was typed in the editor before, then the keys since.)
+      const early = s.takeEarly();
+      if (early) {
+        made.focus();
+        if (early.text) made.replace(0, 0, early.text, Math.min(early.caret, early.text.length));
+        for (const k of early.keys) replay(k);
+      }
       el.addEventListener('scroll', onScroll, { passive: true });
       el.addEventListener('paste', onPaste, true);
       el.addEventListener('paste', onPasteBack, true);
@@ -376,7 +390,7 @@ function FormatEdit({ s, at, top, focus }: { s: HugeSession; at: number; top?: n
           <div className="ed-scope" />
           <div className="ed-cur" />
           <div className="ed-hl" aria-hidden="true" />
-          <textarea spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" wrap="off" aria-label={t('The file as it is written, editable')} />
+          <textarea spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" wrap="off" aria-label={t('The file as it is written, editable')} placeholder={empty ? t("Looks like someone's got a JSON…") : undefined} />
         </div>
       </div>
     </div>

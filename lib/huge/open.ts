@@ -51,7 +51,7 @@ function start(file: File): Started {
  * it is open: the session closes). `asText`: opened whatever it looks like ("Open as text" on a file that
  * looks binary). `Scroll`: the first load's TallScroll (see kit.ts).
  */
-export async function openHuge(host: HugeHost, file: File, source: InputSource, signal: AbortSignal, asText: boolean, Scroll: (typeof kit)['Scroll'], closed?: () => void): Promise<HugeHook | null> {
+export async function openHuge(host: HugeHost, file: File, source: InputSource, signal: AbortSignal, asText: boolean, Scroll: (typeof kit)['Scroll'], closed?: () => void, blank = false): Promise<HugeHook | null> {
   if (signal.aborted) return null;
   // Localized pages: huge mode's strings (a chunk of their own), in before anything below shows.
   const strings = rt.huge?.();
@@ -86,7 +86,7 @@ export async function openHuge(host: HugeHost, file: File, source: InputSource, 
     const [{ openRest }] = await Promise.all([import('./open-rest'), strings]);
     // (How much sooner the worker started than it would have after all of this.)
     performance.mark('tk:huge:rest');
-    return await openRest(host, file, source, signal, asText, Scroll, started, sim, closed);
+    return await openRest(host, file, source, signal, asText, Scroll, started, sim, closed, blank);
   } catch {
     // (The rest of huge mode's code didn't load: offline, say.)
     started?.client.close();

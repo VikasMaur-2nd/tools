@@ -1610,7 +1610,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "89282a90b2ad",
+    "hash": "922694db0fe5",
     "title": "大容量JSONビューアー：数GBのファイルも表示",
     "description": "数GBのJSONやJSON Linesファイルをブラウザーで開きます。読み込み中から閲覧、検索、編集、分割、CSV変換ができ、アップロードは行いません。",
     "heading": "大容量JSONビューアー",

@@ -13,6 +13,7 @@ import { act } from '@/lib/engine/instance';
 import { useT } from '@/lib/i18n/react';
 import { CONVERT_MAX, current, type HugeSession } from '@/lib/huge/session';
 import { TARGETS } from '@/lib/engine/targets';
+import { oneEngine } from '@/lib/engine/rules';
 import { HUGE_VIEWS, type HugeStore, type HugeUI, type HugeView } from '@/lib/huge/state';
 import { store, useUI } from '@/lib/engine/store';
 import type { Portal } from '@/lib/huge/kit';
@@ -51,13 +52,17 @@ function FileBar({ s }: { s: HugeSession }) {
   const t = useT();
   return (
     <div className="toolbar hg-file" role="toolbar" aria-label={t('File')}>
-      <span className={`fname ${PRIVATE}`} title={name}>
-        <Icon name="file" size={14} />
-        {name}
-        <span className="hg-bytes">{t.bytes(size)}</span>
-      </span>
-      <span className="hg-badge" data-tip={t('Read a window at a time, so files of any size open, and edited without loading them whole.')}>
-        {t('Large file')}
+      {/* (The page's empty document, or one typed or pasted: named nothing, as the editor's.) */}
+      <span className={`fname ${PRIVATE}`} title={name || undefined}>
+        {name ? (
+          <>
+            <Icon name="file" size={14} />
+            {name}
+            <span className="hg-bytes">{t.bytes(size)}</span>
+          </>
+        ) : (
+          t('Input')
+        )}
       </span>
       <span className="grow" />
       <EditButtons s={s} />
@@ -74,14 +79,21 @@ function FileBar({ s }: { s: HugeSession }) {
       <Menu label="Input options">
         {(close) => (
           <>
+            <MItem label="Paste" keys="mod+V" onClick={() => act((e) => e.paste())} close={close} />
             <MItem label="Open file" keys="mod+O" onClick={() => (s.editable ? void s.openFile() : act((e) => e.openFile()))} close={close} />
+            <MItem label="Load from URL" onClick={() => act((e) => e.openPalette('url'))} close={close} />
+            <MItem label="Try a sample" onClick={() => act((e) => e.sample())} close={close} />
             {s.fitsEditor && <MItem label="Open in editor" onClick={() => s.openInEditor()} close={close} />}
-            <MSep />
-            <MItem label="Close file" onClick={() => s.askClose()} close={close} />
+            {name && (
+              <>
+                <MSep />
+                <MItem label="Close file" onClick={() => s.askClose()} close={close} />
+              </>
+            )}
           </>
         )}
       </Menu>
-      <IconBtn icon="x" label="Close file" tip={t('Close the file and go back to the editor')} onClick={() => s.askClose()} />
+      {name && <IconBtn icon="x" label="Close file" tip={oneEngine() ? t('Close file') : t('Close the file and go back to the editor')} onClick={() => s.askClose()} />}
     </div>
   );
 }
@@ -804,6 +816,19 @@ function CompareColumn({ s }: { s: HugeSession }) {
   return on ? <CompareSide s={s} /> : null;
 }
 
+/** An empty document: the tool's name and the ways to start show over it (html[data-huge-blank]), as over the editor's. */
+function BlankMarker({ s }: { s: HugeSession }) {
+  const blank = useHuge(s.ui, (u) => u.size === 0 && u.index.done);
+  useLayoutEffect(() => {
+    if (!blank) return;
+    document.documentElement.dataset.hugeBlank = '';
+    return () => {
+      delete document.documentElement.dataset.hugeBlank;
+    };
+  }, [blank]);
+  return null;
+}
+
 /** The status bar's caret is the text editor's while it's open (html[data-huge-edit]): the normal editor's after. */
 function CaretMarker({ s }: { s: HugeSession }) {
   const editing = useHuge(s.ui, (u) => !!u.fe);
@@ -874,9 +899,11 @@ export default function HugeTool({ portal }: { portal: Portal }) {
   }, []);
   useLayoutEffect(() => {
     if (!s) return;
+    // (The page's empty document: what was typed meanwhile, and the keys, before the editor they went to hides.)
+    const typing = s.shown();
     document.documentElement.dataset.huge = '';
-    // The open view takes the keys.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#hg-${s.ui.get().view}`)?.focus({ preventScroll: true }));
+    // The open view takes the keys (the text editor, for the page's empty document that had them).
+    if (!typing) requestAnimationFrame(() => document.querySelector<HTMLElement>(`#hg-${s.ui.get().view}`)?.focus({ preventScroll: true }));
     return () => {
       delete document.documentElement.dataset.huge;
     };
@@ -884,7 +911,7 @@ export default function HugeTool({ portal }: { portal: Portal }) {
   if (!s || s.closed) return null;
   return (
     <>
-      <section className="pane hg-in" aria-label={t('Large file')}>
+      <section className="pane hg-in" aria-label={t('JSON input')}>
         <FileBar s={s} />
         <Progress s={s} />
         <InputView s={s} />
@@ -892,6 +919,7 @@ export default function HugeTool({ portal }: { portal: Portal }) {
       <CompareColumn s={s} />
       <HugePane s={s} paneRef={paneRef} />
       <CaretMarker s={s} />
+      <BlankMarker s={s} />
       <StatusPortal s={s} bar={bar} portal={portal} />
     </>
   );

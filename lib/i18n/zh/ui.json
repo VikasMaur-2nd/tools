@@ -1012,7 +1012,6 @@
   "cmd.graph-export.terms": "下载 png jpeg jpg svg 图片 保存",
   "cmd.graph-copy.terms": "剪贴板 图片 png 截图",
   "app.hugeLargeFile": "大文件",
-  "app.hugeBadgeTip": "分块读取，因此任意大小的文件都能打开，并且无需完整加载就能编辑。",
   "app.hugeCloseFile": "关闭文件",
   "app.hugeCloseTip": "关闭文件并返回编辑器",
   "app.hugeOpenInEditor": "在编辑器中打开",

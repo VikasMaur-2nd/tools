@@ -1076,7 +1076,6 @@
   "cmd.graph-export.terms": "télécharger png jpeg jpg svg image enregistrer",
   "cmd.graph-copy.terms": "presse-papiers image png capture",
   "app.hugeLargeFile": "Gros fichier",
-  "app.hugeBadgeTip": "Lu morceau par morceau : les fichiers de toute taille s'ouvrent et se modifient sans être chargés en entier.",
   "app.hugeCloseFile": "Fermer le fichier",
   "app.hugeCloseTip": "Fermer le fichier et revenir à l'éditeur",
   "app.hugeOpenInEditor": "Ouvrir dans l'éditeur",

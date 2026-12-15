@@ -1044,7 +1044,6 @@
   "cmd.graph-export.terms": "herunterladen png jpeg jpg svg Bild speichern",
   "cmd.graph-copy.terms": "Zwischenablage Bild png Screenshot",
   "app.hugeLargeFile": "Große Datei",
-  "app.hugeBadgeTip": "Wird stückweise gelesen: So öffnen sich Dateien jeder Größe und lassen sich bearbeiten, ohne sie ganz zu laden.",
   "app.hugeCloseFile": "Datei schließen",
   "app.hugeCloseTip": "Datei schließen und zum Editor zurückkehren",
   "app.hugeOpenInEditor": "Im Editor öffnen",

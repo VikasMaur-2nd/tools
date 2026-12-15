@@ -21,7 +21,7 @@ import type { Place } from '../convert/import';
 import { rt } from '../i18n/ui';
 import { idle, soon } from './idle';
 import { Doc, lf } from './doc';
-import { CONVERTED_NAME, MAX_DOCUMENT, editorLimit, formatOf, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
+import { CONVERTED_NAME, MAX_DOCUMENT, editorLimit, formatOf, oneEngine, formatOfName, holdsEscapedJson, holdsJson, jsonLines, linkIn, persistenceAfterChange, persistenceAfterLoad, plainJson, unescapeText } from './rules';
 import { PRIVATE, reportError, track } from '../analytics';
 import { noteLoad, watchPastes } from '../analytics/load';
 import { getDiffMenu, getEngine, takeHuge } from './instance';
@@ -29,7 +29,7 @@ import type { InputSource } from '../analytics/events';
 import type { SnippetFormat } from '../badge';
 // (Links' code, lib/link.ts, loads when a link is opened or made: not part of the first load.)
 import type { HandoffReply, LinkDoc, LinkRequest } from '../link';
-import type { HugeHook } from '../huge/session';
+import type { EarlyKey, HugeHook } from '../huge/session';
 import { TallScroll } from './tall';
 
 /** A key held for the palette, the shortcuts or a context menu while it loaded (see Engine.holdKeys). */
@@ -41,6 +41,10 @@ const HUGE_SHARE_MAX = 16 * 1024 * 1024;
 const INDENTS: Record<IndentId, string> = { '2': '  ', '4': '    ', tab: '\t' };
 const MAX_PERSIST = 2_500_000;
 const THEME_COLORS = { light: '#ffffff', dark: '#000000' };
+/** The first signs of a visitor: large-file mode's empty document opens then (one engine: Engine.startBlank). */
+const INTENTS = ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'focusin', 'dragenter', 'paste'] as const;
+/** The most a paste kept for the empty document is (catchKeys): a bigger one opens as a document of its own (bigPaste). */
+const PASTE_KEPT = 64 * 1024;
 
 export interface EngineEls {
   editor: HTMLElement;
@@ -490,7 +494,7 @@ export class Engine {
     if (!options.preserveDocument) {
       const saved = read(KEYS.doc);
       // (Kept from a visit when it was large-file mode's: there again, once this is ready.)
-      if (saved && !this.ed.text && saved.length > editorLimit()) restoreHuge = saved;
+      if (saved && !this.ed.text && saved.length > editorLimit(formatOf(read(KEYS.fmt)) !== 'json')) restoreHuge = saved;
       else if (saved && !this.ed.text) this.ed.init(saved);
       // What the saved document is read as, kept with it: also when the editor already holds it (a tool mounted
       // again keeps its text, and adopts it).
@@ -505,6 +509,8 @@ export class Engine {
 
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('pointerdown', this.onPress, { capture: true, passive: true });
+    // (Not passive: the key that starts it is kept for it, see catchKeys.)
+    for (const t of INTENTS) window.addEventListener(t, this.startBlank, { capture: true, passive: t !== 'keydown' && t !== 'paste' });
     window.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('dragenter', this.onDragEnter);
     window.addEventListener('dragover', this.onDragOver);
@@ -556,6 +562,9 @@ export class Engine {
     if (this.persistIdle) cancelIdleCallback(this.persistIdle);
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('pointerdown', this.onPress, true);
+    for (const t of INTENTS) window.removeEventListener(t, this.startBlank, true);
+    this.blankCtl?.abort();
+    this.early?.stop();
     window.removeEventListener('contextmenu', this.onContextMenu);
     // What this tool showed for itself closes with it (a client navigation mounts another). A notice with
     // an action stays until dismissed: the next tool shows it (its timer, a plain one's, is cleared below).
@@ -623,6 +632,8 @@ export class Engine {
       if (this.fromFile && this.fromFile.doc !== this.ed.version) this.fromFile = null;
     }
     if (kind !== 'set') this.requests[1]?.abort(); // (what was typed or pasted is newer than a document on its way)
+    // (One engine: typed before large-file mode's empty document shows, which takes it then.)
+    this.typedOnly = kind === 'input' && (this.typedOnly || this.ed.length < 256) && this.inFmt === 'json' && oneEngine();
     this.loadSeq++; // Invalidate queued worker replies and unpacking as soon as typing resumes.
     this.progressStatus = null; // (and a big load's progress: what follows says nothing of it)
     this.workerParse = null;
@@ -1858,8 +1869,12 @@ export class Engine {
    * `format`: what the document is read as (default: what its file name says; a document without one, pasted, is read
    * as the one before it was). Undo brings back the one before with the document before.
    */
-  load(text: string, name: string | null, persist = true, outputFirst = false, file?: File, format: SourceFormat = name ? formatOfName(name) : this.inFmt, delimiter?: CsvDelimiter) {
-    // (A document in the editor: huge mode's file goes.)
+  load(text: string, name: string | null, persist = true, outputFirst = false, file?: File, format: SourceFormat = name ? formatOfName(name) : this.inFmt, delimiter?: CsvDelimiter, source: InputSource = 'paste') {
+    // One engine (see oneEngine): a JSON document goes to large-file mode, as a file of its text.
+    if (format === 'json' && oneEngine()) return void this.loadFile(file ?? new File([text], name ?? this.pastedName(text), { type: 'application/json' }), source);
+    // (A document in the editor: huge mode's file goes, the empty one too.)
+    this.typedOnly = false;
+    this.blankCtl?.abort();
     this.huge?.close();
     // Line ends as the editor keeps them, before anything else reads the text: a tree's offsets (from a
     // worker, over this text) must match the editor's, or values and positions shift a character a line.
@@ -2522,6 +2537,119 @@ export class Engine {
     else void this.loadFile(f, 'file');
   };
 
+  /** `f` opened in large-file mode (lib/huge, loaded only now): it replaces the document there, the empty one included. */
+  private openHuge(f: File, source: InputSource, signal: AbortSignal, asText = false, blank = false) {
+    this.hugeOpening++;
+    // (Keys typed meanwhile in the editor, or nobody's, are kept for it: catchKeys.)
+    const active = globalThis.document?.activeElement;
+    if (active !== undefined && !this.hugeLive() && (!active || active === document.body || active.closest('.pane-ed'))) this.catchKeys();
+    return import('../huge/open')
+      .then((m) => m.openHuge(this, f, source, signal, asText, TallScroll, undefined, blank))
+      .then(
+        (h) => {
+          if (!h) return;
+          // (The empty document, opened after another arrived: that one stays.)
+          if (blank && (this.hugeLive() || this.ed.text)) return h.close();
+          if (!blank) this.blankCtl?.abort();
+          if (this.huge !== h && this.huge?.live()) this.huge.close();
+          this.hugeKept = null;
+          this.huge = h;
+        },
+        () => this.toast(`Couldn't read ${f.name}`, 'err'),
+      )
+      .finally(() => {
+        this.hugeOpening--;
+        // (Not opened: the keys go to the editor after all.)
+        if (!this.hugeLive() && !this.hugeOpening) this.typeKept();
+      });
+  }
+  private hugeOpening = 0;
+
+  /**
+   * One engine (see oneEngine): the page's empty document is large-file mode's, opened at the first sign of a visitor
+   * (a key, a press, a pointer moved: not for a page only loaded, as by a crawler or Lighthouse) and whenever none is
+   * open again (closed). What's typed in the editor meanwhile goes to it once it shows (lib/huge/session.ts takeTyped).
+   */
+  private blankCtl: AbortController | null = null;
+  startBlank = (ev?: Event) => {
+    if (this.dead || !oneEngine() || this.hugeLive() || this.hugeOpening || this.reading || (this.ed.text && !this.typedOnly)) return;
+    const c = (this.blankCtl = new AbortController());
+    void this.openHuge(new File([], ''), 'paste', c.signal, false, true).finally(() => {
+      if (this.blankCtl === c && !this.hugeLive()) this.blankCtl = null;
+    });
+    // (The key that started it is kept for it too.)
+    if (ev) this.early?.take(ev);
+  };
+
+  /**
+   * Keys (and pastes) typed while the empty document opens (one engine), kept for its text editor, which types them
+   * as they were typed there (its own brackets closed, typed over): none goes into this editor meanwhile.
+   */
+  private early: { keys: EarlyKey[]; take(e: Event): void; stop(): void } | null = null;
+  private catchKeys() {
+    if (this.early) return;
+    const keys: EarlyKey[] = [];
+    const take = (e: Event) => {
+      if (e.defaultPrevented) return;
+      if (e instanceof KeyboardEvent) {
+        if (e.type !== 'keydown' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|CapsLock|Escape|Tab|Process|Dead|Unidentified|F\d+)$/.test(e.key)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        keys.push({ init: { key: e.key, code: e.code, shiftKey: e.shiftKey, bubbles: true, cancelable: true }, key: e.key, mod: false });
+      } else if (e instanceof ClipboardEvent) {
+        const text = e.clipboardData?.getData('text/plain') ?? '';
+        if (!text || text.length > PASTE_KEPT) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        keys.push({ paste: text });
+      }
+    };
+    window.addEventListener('keydown', take, true);
+    window.addEventListener('paste', take, true);
+    // (Never longer than this: the editor takes them then, see typeKept.)
+    const timer = window.setTimeout(() => this.typeKept(), 5000);
+    this.early = {
+      keys,
+      take,
+      stop: () => {
+        clearTimeout(timer);
+        window.removeEventListener('keydown', take, true);
+        window.removeEventListener('paste', take, true);
+        if (this.early?.keys === keys) this.early = null;
+      },
+    };
+  }
+
+  /** The kept keys, typed into this editor after all (the empty document didn't open). */
+  private typeKept() {
+    const e = this.early;
+    if (!e) return;
+    e.stop();
+    let text = '';
+    for (const k of e.keys) text += 'paste' in k ? k.paste : k.key.length === 1 || [...k.key].length === 1 ? k.key : k.key === 'Enter' ? '\n' : '';
+    if (text) this.ed.replace(this.ed.caret, this.ed.caret, text, this.ed.caret + text.length);
+  }
+
+  /**
+   * The editor's text was typed there (not loaded, pasted or kept): large-file mode's empty document takes it when it
+   * shows (one engine). Cleared by any document that comes in.
+   */
+  private typedOnly = false;
+
+  /**
+   * What was typed before large-file mode's empty document showed (one engine), taken by it: the editor's text and
+   * caret (typed where keys aren't caught: a phone's keyboard), and the keys kept meanwhile (see catchKeys).
+   */
+  takeTyped(blank: boolean): { text: string; caret: number; keys: EarlyKey[] } | null {
+    const keys = this.early?.keys ?? [];
+    this.early?.stop();
+    const text = this.typedOnly && blank ? this.ed.text : '';
+    const caret = this.ed.caret;
+    if (text) this.ed.setValue('', 0, false);
+    this.typedOnly = false;
+    return text || keys.length ? { text, caret, keys } : null;
+  }
+
   /**
    * `asText`: opened as it reads, binary or not, no format converted (see asks.ts). `editor`: in the editor whatever
    * its size (up to MAX_DOCUMENT: huge mode's "Open in the editor").
@@ -2533,7 +2661,9 @@ export class Engine {
     this.markOutput = true;
     // Too big for the editor (see editorLimit): huge-file mode reads it a window at a time (lib/huge, loaded only now).
     // (A .gz file is decompressed there too: to the editor when it is small.)
-    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(CONVERTED_NAME.test(f.name)) || /\.gz$/i.test(f.name)) return void import('../huge/open').then((m) => m.openHuge(this, f, source, signal, asText, TallScroll)).then((h) => void (h && ((this.hugeKept = null), (this.huge = h))), () => this.toast(`Couldn't read ${f.name}`, 'err'));
+    // (One engine: every JSON document, and a file opened as text.)
+    const conv = CONVERTED_NAME.test(f.name) && !asText;
+    if (editor ? f.size > MAX_DOCUMENT : f.size > editorLimit(conv) || (!conv && oneEngine()) || /\.gz$/i.test(f.name)) return void this.openHuge(f, source, signal, asText);
     // A big file shows it is being opened while it is read too.
     const before = store.get().status;
     let reading: Status | null = null;
@@ -2663,7 +2793,7 @@ export class Engine {
       const { SAMPLE } = await import('./sample');
       if (signal.aborted) return;
       noteLoad('sample', 1, 'sample.json');
-      this.load(SAMPLE, 'sample.json');
+      this.load(SAMPLE, 'sample.json', true, false, undefined, 'json', undefined, 'sample');
       this.toast('Loaded a sample. Try the tree, table and search.', 'info');
     } catch {
       this.toast("Couldn't read sample.json", 'err');
@@ -4346,6 +4476,11 @@ export class Engine {
   }
 
   focusEditor() {
+    // (One engine: back to an empty document there, focused once it shows.)
+    if (oneEngine() && !this.hugeLive()) {
+      this.ed.focus();
+      return this.startBlank();
+    }
     this.ed.focus();
   }
 

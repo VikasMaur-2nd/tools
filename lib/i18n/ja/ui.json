@@ -1012,7 +1012,6 @@
   "cmd.graph-export.terms": "ダウンロード png jpeg jpg svg 画像 保存",
   "cmd.graph-copy.terms": "クリップボード 画像 png スクリーンショット",
   "app.hugeLargeFile": "大容量ファイル",
-  "app.hugeBadgeTip": "少しずつ読み込むので、どんなサイズのファイルも開け、全体を読み込まずに編集できます。",
   "app.hugeCloseFile": "ファイルを閉じる",
   "app.hugeCloseTip": "ファイルを閉じてエディターに戻る",
   "app.hugeOpenInEditor": "エディターで開く",

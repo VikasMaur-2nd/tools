@@ -43,8 +43,16 @@ export function editorLimit(source = false): number {
   }
   // (Up to 8 GB counted: Chromium reports up to 16 or 32 now, and the editor is no faster there.)
   const memory = Math.min(8, (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory || 8);
-  return Math.min(MAX_DOCUMENT, forced ? +forced : memory * (source ? SOURCE_PER_GB : EDITOR_PER_GB));
+  const own = memory * (source ? SOURCE_PER_GB : EDITOR_PER_GB);
+  // (Another format's input only ever raised by it: large-file mode doesn't convert it yet.)
+  return Math.min(MAX_DOCUMENT, forced ? (source ? Math.max(+forced, own) : +forced) : own);
 }
+
+/**
+ * Every JSON document on large-file mode's engine (one engine: the editor takes none, editorLimit 0): the page
+ * starts on an empty one there (Engine.startBlank), and whatever comes in goes there.
+ */
+export const oneEngine = () => editorLimit() <= 0;
 
 /**
  * The longest line large-file mode's text editor holds (a minified file's one line: lib/huge/text-window.ts): what

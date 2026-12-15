@@ -1615,7 +1615,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "89282a90b2ad",
+    "hash": "922694db0fe5",
     "title": "대용량 JSON 파일 뷰어: 수 GB 파일도 열기",
     "description": "수 기가바이트의 JSON 및 JSON Lines 파일을 브라우저에서 엽니다. 읽는 동안 탐색, 검색, 편집, 분할, CSV 변환이 가능하며 업로드하지 않습니다.",
     "heading": "대용량 JSON 파일 뷰어",
