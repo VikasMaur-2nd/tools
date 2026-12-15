@@ -201,7 +201,7 @@ test('huge mode: a file with a problem says what and where, as the normal path, 
   // (An extra comma: the normal path's status calls it fixable, "Not strict JSON"; huge mode reads up to it.)
   const banner = await until(page, () => window.__vis('.hg .banner.warn')?.textContent, null);
   t.check(/Not strict JSON/.test(banner ?? '') && /Ln 329, Col 14: Unexpected extra comma/.test(banner ?? ''), 'the issue and its place', banner);
-  await page.locator('.hg .banner.warn .btn').click();
+  await page.locator('.hg .banner.warn .btn', { hasText: 'Go to error' }).click();
   t.check(await until(page, () => /^Ln 329, Col 14/.test(window.__vis('.statusbar .cursor')?.textContent ?? '') && !!document.activeElement?.closest('.hg-in .hg-fe'), null), 'Go to error puts the caret there, on the left', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
   t.check(await page.evaluate(() => !!document.querySelector('.hg-in .hg-fe .ed .me')), 'and marks it');
   const sb = await status(page);
@@ -217,7 +217,7 @@ test('huge mode: several top-level values are a list, with the normal path\'s no
   t.check(/Not strict JSON/.test(banner ?? '') && /Ln 1, Col 10: Multiple top-level values \(wrapped in an array\)/.test(banner ?? ''), 'the normal path\'s notice, at the second value', banner);
   await page.evaluate(() => window.__vis('.hg [role=tab][aria-controls=hg-tree]')?.click());
   t.check(await until(page, () => /\[3\]/.test(window.__vis('#hg-tree .tv-r')?.textContent ?? ''), null), 'the root lists the three values', await page.evaluate(() => window.__vis('#hg-tree .tv-r')?.textContent));
-  await page.locator('.hg .banner.warn .btn').click();
+  await page.locator('.hg .banner.warn .btn', { hasText: 'Go to error' }).click();
   t.check(await until(page, () => /^Ln 1, Col 10/.test(window.__vis('.statusbar .cursor')?.textContent ?? '') && !!document.querySelector('.hg-in .hg-fe .ed .me'), null), 'Go to error marks where the second value starts', await page.evaluate(() => window.__vis('.statusbar .cursor')?.textContent));
 });
 

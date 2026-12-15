@@ -287,17 +287,17 @@ function ErrorBanner({ s }: { s: HugeSession }) {
         <b>{err ? t('Invalid JSON') : t('Not strict JSON')}</b>
         <span>{t('Ln {line}, Col {col}: {msg}', { line: t.num(p.line), col: t.num(p.col), msg: t.msg(p.msg) })}</span>
       </button>
-      {escaped ? (
-        unescape
-      ) : !err && s.editable ? (
-        <button type="button" className="btn sm accent" onClick={() => void s.reformat('repair', 'banner')} data-tip={t('Replace the input with the repaired JSON')}>
-          <Icon name="wand" size={14} /> {t('Repair input')}
-        </button>
-      ) : (
-        <button type="button" className="btn sm" onClick={() => void s.gotoError()}>
-          {t('Go to error')}
-        </button>
-      )}
+      <button type="button" className="btn sm" onClick={() => void s.gotoError()}>
+        {t('Go to error')}
+      </button>
+      {escaped
+        ? unescape
+        : !err &&
+          s.editable && (
+            <button type="button" className="btn sm accent" onClick={() => void s.reformat('repair', 'banner')} data-tip={t('Replace the input with the repaired JSON')}>
+              <Icon name="wand" size={14} /> {t('Repair input')}
+            </button>
+          )}
     </div>
   );
 }
