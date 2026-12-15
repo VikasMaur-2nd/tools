@@ -96,7 +96,7 @@
   "home.faq.3.q": "Is this JSON viewer private?",
   "home.faq.3.a": "Yes. Parsing and formatting happen in your browser, so your document does not need to leave your device.",
   "home.faq.4.q": "Can I validate a large JSON file?",
-  "home.faq.4.a": "Yes, of any size. A file over 1 MB opens in a large-file mode that reads it from disk a piece at a time: it checks the whole file, gives the exact line and column of an error and lets you browse while it reads. The file stays on your device.",
+  "home.faq.4.a": "Yes, of any size. Tool Kumar reads every file from disk a piece at a time: it checks the whole file, gives the exact line and column of an error and lets you browse while it reads. The file stays on your device.",
   "home.more.blog": "Learn more in the <blog>Tool Kumar JSON blog</blog>, including a practical guide to formatting and validating JSON and the <origin>origin story of JSON</origin>.",
   "home.more.blog._context": "Text inside <blog>…</blog> and <origin>…</origin> becomes a link to an English article; keep both tag pairs around the matching words.",
   "home.more.errors": "Got a parser error such as Unexpected token or Unexpected end of JSON input? <errors>Find a fix for your JSON error message</errors> in our error guides.",

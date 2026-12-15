@@ -1395,7 +1395,7 @@
     ]
   },
   "jsonl-viewer": {
-    "hash": "0b0e29349797",
+    "hash": "86c325e8f780",
     "title": "JSONL-Viewer für JSON-Lines- und NDJSON-Dateien",
     "description": "Öffne .jsonl- oder .ndjson-Dateien und durchsuche Datensätze als Baum oder Tabelle. Tool Kumar liest JSON Lines lokal im Browser, ohne Upload.",
     "heading": "JSONL-Viewer",
@@ -1439,7 +1439,7 @@
       },
       {
         "question": "Kann es eine JSONL-Datei mit mehreren Gigabyte öffnen?",
-        "answer": "Ja. Eine Datei über 1 MB öffnet sich im Großdateimodus, der die Datensätze beim Ansehen von der Festplatte liest, statt alle zu laden, sodass dein Arbeitsspeicher ihre Größe nicht begrenzt. Er kann außerdem die Felder aller Datensätze zusammenfassen und die Datei umwandeln oder aufteilen."
+        "answer": "Ja. Tool Kumar liest die Datensätze beim Ansehen von der Festplatte, statt alle zu laden, sodass dein Arbeitsspeicher ihre Größe nicht begrenzt. Es kann außerdem die Felder aller Datensätze zusammenfassen und die Datei umwandeln oder aufteilen."
       }
     ],
     "guides": [
@@ -1627,7 +1627,7 @@
     ]
   },
   "large-json-viewer": {
-    "hash": "922694db0fe5",
+    "hash": "0efe6b6a0057",
     "title": "Große JSON-Datei öffnen, auch mehrere GB groß",
     "description": "Öffne JSON- und JSON-Lines-Dateien mit vielen GB im Browser. Schon beim Einlesen ansehen, suchen, bearbeiten, aufteilen oder in CSV umwandeln, ohne Upload.",
     "heading": "Große JSON-Datei öffnen",
@@ -1639,16 +1639,16 @@
     ],
     "intro": "Öffne eine JSON- oder JSON-Lines-Datei jeder Größe, auch eine, die größer ist als der Arbeitsspeicher deines Computers. Sieh sie als Baum, Tabelle, Graph oder Text an, während sie noch eingelesen wird, durchsuche sie, springe zu einem Pfad, sieh dir die Struktur aller Datensätze an, bearbeite und speichere sie oder teile sie auf und wandle sie in CSV um. Die Datei wird in diesem Browser von deiner Festplatte gelesen und nie hochgeladen.",
     "modeLabel": "Baumansicht für Dateien jeder Größe",
-    "exampleLabel": "Hier steht ein kleines Beispiel stellvertretend für deine Datei. Öffne deine eigene: Ab 1 MB öffnet sie sich im Großdateimodus, der in der Statusleiste zuerst den Lesefortschritt und dann Größe, Zeilen und Knoten der Datei zeigt.",
+    "exampleLabel": "Hier steht ein kleines Beispiel stellvertretend für deine Datei. Öffne deine eigene: Die Statusleiste zeigt zuerst den Lesefortschritt und dann Größe, Zeilen und Knoten der Datei.",
     "steps": [
-      "Wähle „Datei öffnen“ mit Ctrl+O oder ⌘O auf dem Mac oder ziehe die Datei auf die Seite. Eine Datei über 1 MB öffnet sich im Großdateimodus. Eine .json.gz- oder .jsonl.gz-Datei wird vorher entpackt.",
+      "Wähle „Datei öffnen“ mit Ctrl+O oder ⌘O auf dem Mac oder ziehe die Datei auf die Seite. Eine .json.gz- oder .jsonl.gz-Datei wird vorher entpackt.",
       "Sieh dir die Daten sofort an: Die Statusleiste zeigt, wie viel schon indiziert ist und wie lange es noch dauert. Klappe den „Baum“ auf oder wechsle zu „Formatieren“, „Tabelle“ oder „Graph“. Große Arrays zeigen jeweils 1.000 Einträge, mit Buttons zum Weiterblättern und zum Springen zu einem Index.",
       "Drücke Ctrl+F oder ⌘F, um die ganze Datei zu durchsuchen, oder Ctrl+G oder ⌘G, um zu einer Zeile, einer Tabellenzeile oder einem Pfad wie $.records[120000].email zu springen.",
       "Öffne „Struktur“, um Typen, Anzahlen und Werte jedes Pfads über alle Datensätze zu sehen, oder „Konvertieren“, um CSV, JSON Lines, Teildateien oder die Datensätze, die deine Bedingungen erfüllen, in eine neue Datei zu schreiben.",
       "Bearbeite den Text links oder Werte im Baum, in der Tabelle oder im Graph und drücke dann Ctrl+S oder ⌘S, um zu speichern."
     ],
     "options": [
-      "Dateien über 1 MB öffnen sich im Großdateimodus, ebenso eingefügter Text dieser Größe; auf einem Gerät, das wenig Arbeitsspeicher meldet, auch kleinere. „Im Editor öffnen“ holt eine Datei bis 300 MB in den normalen Editor.",
+      "Jedes JSON-Dokument öffnet sich so, egal wie groß, ebenso eingefügter oder getippter Text. YAML-, CSV-, XML- und TOML-Eingaben und JWTs liest stattdessen der Editor, bis 64 MB.",
       ".jsonl- und .ndjson-Dateien öffnen sich als Liste von Datensätzen. Eine .json-Datei mit mehreren Werten hintereinander öffnet sich ebenfalls als Liste, mit einem Hinweis.",
       "Speichern in dieselbe Datei funktioniert in Chrome und Edge, nachdem der Browser um Erlaubnis gefragt hat. Danach lässt sich nichts mehr rückgängig machen; Speichern unter einem anderen Namen behält den Verlauf. Firefox und Safari laden stattdessen die bearbeitete Datei herunter. Ungespeicherte Änderungen bleiben in diesem Browser erhalten und werden wieder angeboten, wenn du dieselbe Datei erneut öffnest.",
       "Eine große .gz-Datei wird vor dem Öffnen in den Speicher des Browsers entpackt und braucht dafür freien Speicherplatz in voller Größe. In Firefox und Safari landen auch die Ergebnisse von „Konvertieren“ dort, bevor sie heruntergeladen werden. Ein privates Fenster erlaubt diesen Speicher möglicherweise nicht.",
@@ -1658,11 +1658,11 @@
     "faqs": [
       {
         "question": "Wie öffne ich eine große JSON-Datei?",
-        "answer": "Öffne diese Seite in einem aktuellen Browser unter Windows, macOS oder Linux, wähle „Datei öffnen“ mit Ctrl+O oder ⌘O auf dem Mac oder ziehe die Datei auf die Seite. Dateien über 1 MB öffnen sich im Großdateimodus: Die ersten Zeilen erscheinen sofort, der Rest wird im Hintergrund eingelesen. Nichts wird installiert oder hochgeladen."
+        "answer": "Öffne diese Seite in einem aktuellen Browser unter Windows, macOS oder Linux, wähle „Datei öffnen“ mit Ctrl+O oder ⌘O auf dem Mac oder ziehe die Datei auf die Seite. Die ersten Zeilen erscheinen sofort, der Rest wird im Hintergrund eingelesen. Nichts wird installiert oder hochgeladen."
       },
       {
         "question": "Was tun, wenn eine JSON-Datei zu groß zum Öffnen ist?",
-        "answer": "Die meisten Editoren und Viewer laden die ganze Datei in den Arbeitsspeicher, und geparstes JSON braucht ein Mehrfaches seiner Textgröße. Schon eine Datei mit einigen hundert Megabyte kann sie deshalb einfrieren lassen oder wird abgelehnt. Öffne sie hier: Der Großdateimodus liest sie stückweise von der Festplatte, sodass dein Arbeitsspeicher ihre Größe nicht begrenzt. Um die Daten in einem anderen Werkzeug zu nutzen, teile sie in kleinere Dateien auf oder extrahiere nur die Datensätze, die du brauchst."
+        "answer": "Die meisten Editoren und Viewer laden die ganze Datei in den Arbeitsspeicher, und geparstes JSON braucht ein Mehrfaches seiner Textgröße. Schon eine Datei mit einigen hundert Megabyte kann sie deshalb einfrieren lassen oder wird abgelehnt. Öffne sie hier: Tool Kumar liest sie stückweise von der Festplatte, sodass dein Arbeitsspeicher ihre Größe nicht begrenzt. Um die Daten in einem anderen Werkzeug zu nutzen, teile sie in kleinere Dateien auf oder extrahiere nur die Datensätze, die du brauchst."
       },
       {
         "question": "Kann es eine riesige JSON-Datei öffnen, etwa 10 GB?",

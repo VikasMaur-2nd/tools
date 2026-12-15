@@ -10,7 +10,8 @@ import { DIRS } from '../../lib/env.mjs';
 import { quantile } from '../../lib/stats.mjs';
 import { MOD, storagePage, until } from './_helpers.mjs';
 
-defaults({ engines: 'all', width: 1280, height: 860, tags: ['huge'] });
+// (editorMax 0: the site's own limits, every JSON document in large-file mode: one engine.)
+defaults({ engines: 'all', width: 1280, height: 860, tags: ['huge'], editorMax: 0 });
 
 const dir = join(DIRS.tmp, 'huge-files');
 mkdirSync(dir, { recursive: true });

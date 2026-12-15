@@ -10,7 +10,7 @@ import { defaults, test } from '../../lib/api.mjs';
 import { DIRS } from '../../lib/env.mjs';
 import { MOD, storagePage, until } from './_helpers.mjs';
 
-defaults({ engines: 'all', width: 1280, height: 860, tags: ['huge', 'huge-edit'] });
+defaults({ engines: 'all', width: 1280, height: 860, tags: ['huge', 'huge-edit'], editorMax: 0 });
 
 const dir = join(DIRS.tmp, 'huge-edit');
 mkdirSync(dir, { recursive: true });

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { cancelledLoad } from './console.mjs';
-import { DIRS, EXTRA_HEADERS } from './env.mjs';
+import { DIRS, EDITOR_MAX as EDITOR_MAX_DEFAULT, EXTRA_HEADERS } from './env.mjs';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 const TYPES = { chromium, firefox, webkit };
@@ -182,9 +182,10 @@ export async function openPage(engine, opts = {}) {
       ...(opts.legacy ? [context.addInitScript(() => (window.__tkLegacy = true))] : []),
       ...(opts.clipboard !== false ? [context.addInitScript(CLIPBOARD_STUB)] : []),
       ...(process.env.HARNESS_UI_FONT ? [context.addInitScript(UI_FONT, process.env.HARNESS_UI_FONT)] : []),
-      // (`editorMax`: the editor takes documents up to this many bytes, unless the page set it: the editor's own suites,
-      // whose big documents would open in huge-file mode by default, from 8 MB. See lib/engine/rules.ts editorLimit.)
-      ...(opts.editorMax ? [context.addInitScript(EDITOR_MAX, opts.editorMax)] : []),
+      // (`editorMax`: the editor takes JSON documents up to this many bytes, unless the page set it: EDITOR_MAX unless
+      // given, so the editor's suites test it, where the site opens every JSON document in large-file mode (one engine);
+      // 0: the site's own. See lib/engine/rules.ts editorLimit.)
+      ...((opts.editorMax ?? EDITOR_MAX_DEFAULT) ? [context.addInitScript(EDITOR_MAX, opts.editorMax ?? EDITOR_MAX_DEFAULT)] : []),
     ]);
     const errors = [];
     const watched = new WeakSet();

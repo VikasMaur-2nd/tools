@@ -24,7 +24,7 @@ const recordKeys = (context) =>
   });
 import { MOD, until } from './_helpers.mjs';
 
-defaults({ engines: ['chromium'], width: 1280, height: 860, tags: ['slow', 'huge-big'], slots: 'all', timeout: 600_000 });
+defaults({ engines: ['chromium'], width: 1280, height: 860, tags: ['slow', 'huge-big'], slots: 'all', timeout: 600_000, editorMax: 0 });
 
 const MB = Number(process.env.HUGE_EDIT_MB || 1024);
 const dir = join(DIRS.tmp, 'huge-big');

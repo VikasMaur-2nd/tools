@@ -6,6 +6,10 @@ import { runInNewContext } from 'node:vm';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
 import { paired } from '../lib/engine/store';
+
+// The editor's own tests: it takes documents up to 300 MB here (tk:hugeMin, as the harness's editorMax), not none as on
+// the site now (one engine). (rules.ts runs outside the engine's sandbox, so it reads Node's storage.)
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => (k === 'tk:hugeMin' ? String(300 * 1024 * 1024) : null), setItem() {}, removeItem() {} } });
 import { decodeDoc, parseLink } from '../lib/link';
 
 // Share links and the Schema view, as the engine runs them: Share from the Schema view carries the schema (b,

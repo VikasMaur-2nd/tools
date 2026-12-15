@@ -11,7 +11,7 @@ import { defaults, test } from '../../lib/api.mjs';
 import { DIRS } from '../../lib/env.mjs';
 import { MOD, poll, until } from './_helpers.mjs';
 
-defaults({ engines: 'all', width: 1280, height: 860, tags: ['huge'] });
+defaults({ engines: 'all', width: 1280, height: 860, tags: ['huge'], editorMax: 0 });
 
 const dir = join(DIRS.tmp, 'huge-stream-files');
 mkdirSync(dir, { recursive: true });

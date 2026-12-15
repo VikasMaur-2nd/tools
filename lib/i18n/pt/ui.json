@@ -72,7 +72,7 @@
   "home.faq.3.q": "Este visualizador JSON é privado?",
   "home.faq.3.a": "Sim. A análise e a formatação acontecem no seu navegador, então seu documento não precisa sair do seu dispositivo.",
   "home.faq.4.q": "Posso validar um arquivo JSON grande?",
-  "home.faq.4.a": "Sim, de qualquer tamanho. Um arquivo acima de 1 MB abre em um modo de arquivos grandes que o lê do disco aos poucos: ele verifica o arquivo inteiro, mostra a linha e a coluna exatas de um erro e permite navegar enquanto lê. O arquivo fica no seu dispositivo.",
+  "home.faq.4.a": "Sim, de qualquer tamanho. O Tool Kumar lê cada arquivo do disco aos poucos: ele verifica o arquivo inteiro, mostra a linha e a coluna exatas de um erro e permite navegar enquanto lê. O arquivo fica no seu dispositivo.",
   "home.more.blog": "Saiba mais no <blog>blog JSON do Tool Kumar</blog>, que traz um guia prático de formatação e validação de JSON e a <origin>origem do JSON</origin>.",
   "home.more.errors": "Recebeu um erro de análise como Unexpected token ou Unexpected end of JSON input? <errors>Encontre uma solução para a sua mensagem de erro de JSON</errors> nos nossos guias de erros.",
   "home.more.resources": "Use a <reference>referência da sintaxe JSON</reference> para conferir as regras do padrão ou baixe <examples>exemplos de JSON para APIs e configuração</examples> para documentação e testes.",

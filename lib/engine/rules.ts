@@ -14,13 +14,14 @@ export const MAX_DOCUMENT = 300 * 1024 * 1024;
 
 /**
  * The editor's share of a device's memory: it takes JSON of up to this many bytes per GB (navigator.deviceMemory, 8
- * where a browser doesn't say, at most 8), so 1 MiB on a desktop. The editor holds a document whole, with its text,
- * tree and per-line tables in the page and a worker: about 8 bytes of memory for each byte (14.6 MB for 1 MB of
- * pretty JSON in Chromium, fully checked in 1 s). Huge-file mode reads a window of it at a time (4.6 MB for the same
- * file, checked in 0.2 s), with the editor's tools, so a bigger one opens there: on the way to every document there
- * (one engine). A line may still be what the editor once took whole: LINE_PER_GB.
+ * where a browser doesn't say, at most 8): none, every JSON document is large-file mode's (one engine: oneEngine).
+ * The editor held a document whole, with its text, tree and per-line tables in the page and a worker: about 8 bytes
+ * of memory for each byte (14.6 MB for 1 MB of pretty JSON in Chromium, fully checked in 1 s); large-file mode reads
+ * a window of it at a time (4.6 MB for the same file, checked in 0.2 s). The editor still reads YAML, CSV, XML, TOML
+ * and JWTs (SOURCE_PER_GB), and tk:hugeMin gives it JSON again (its own tests). A line may be what the editor once
+ * took whole: LINE_PER_GB.
  */
-const EDITOR_PER_GB = 128 * 1024;
+const EDITOR_PER_GB = 0;
 /** The longest line large-file mode's editor holds, a GB of memory (lineLimit): what the editor took as a document. */
 const LINE_PER_GB = 1024 * 1024;
 /** Input in another format (CSV, YAML, XML, TOML): huge mode doesn't convert it yet, the editor up to this per GB. */

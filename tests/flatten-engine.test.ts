@@ -8,6 +8,10 @@ import ts from 'typescript';
 import { parse, type ParseResult } from '../lib/json/parser';
 import { EN } from '../lib/i18n/ui';
 import { paired } from '../lib/engine/store';
+
+// The editor's own tests: it takes documents up to 300 MB here (tk:hugeMin, as the harness's editorMax), not none as on
+// the site now (one engine). (rules.ts runs outside the engine's sandbox, so it reads Node's storage.)
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => (k === 'tk:hugeMin' ? String(300 * 1024 * 1024) : null), setItem() {}, removeItem() {} } });
 import { jsonLines } from '../lib/engine/rules';
 import * as converters from '../lib/convert';
 import { cpuNow } from './timing';
