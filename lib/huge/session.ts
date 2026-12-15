@@ -11,7 +11,7 @@ import { rt } from '../i18n/ui';
 import { reportError, track } from '../analytics';
 import { store } from '../engine/store';
 import { setHugeKeep } from '../engine/instance';
-import type { FormatJob } from './format.worker';
+import type { FormatJob, Measured } from './format.worker';
 import type { ConvertJob, Converted } from './convert.worker';
 import type { CodeView } from '../engine/codeview';
 import { targetInfo } from '../engine/targets';
@@ -192,7 +192,9 @@ const xlsxOff = (text: string, lines: boolean, name: string) => oneShot<Blob | n
 export type Reformat = 'format' | 'minify' | 'sort' | 'repair';
 
 /** A document written again in a worker of its own (format.worker.ts): `out` null when it isn't JSON. */
-const reformatOff = (job: FormatJob) => oneShot<{ out: string | null; fixed: number }>(() => new Worker(new URL('./format.worker.ts', import.meta.url)), job);
+/** The most the status bar's minified and compressed sizes are measured for (the document's bytes). */
+const SIZES_MAX = 32 * 1024 * 1024;
+const reformatOff = (job: FormatJob) => oneShot<{ out: string | null; fixed: number; sizes?: Measured | null }>(() => new Worker(new URL('./format.worker.ts', import.meta.url)), job);
 
 let seq = 0;
 /** The open session (components/huge/HugeTool.tsx reads it). */
@@ -303,6 +305,7 @@ export class HugeSession {
       feReady: false,
       docVer: 0,
       cmpSet: 0,
+      sizes: null,
       cmpText: '',
       cmpName: null,
       // (A file too big to convert here: Convert opens on the whole-file commands.)
@@ -451,11 +454,24 @@ export class HugeSession {
   /** The document kept for the next visit (as the editor keeps its own), once edits rest: when small enough (KEEP_MAX). */
   private keepSoon() {
     clearTimeout(this.keepTimer);
-    this.keepTimer = window.setTimeout(() => {
+    const sizes = this.ui.get().sizes;
+    if (sizes && !sizes.stale) this.ui.set({ sizes: { ...sizes, stale: true } });
+    this.keepTimer = window.setTimeout(async () => {
       if (this.dead) return;
       const name = this.ui.get().name;
-      if ((this.src.state().docSize ?? this.src.size) > KEEP_MAX) return this.host.keepDoc(null, name);
-      void this.wholeText().then((text) => !this.dead && this.host.keepDoc(text, name));
+      const st = this.src.state();
+      const size = st.docSize ?? this.src.size;
+      // (Its sizes, as the normal status bar's: of strict JSON, one value, up to SIZES_MAX.)
+      const measure = size > 0 && size <= SIZES_MAX && st.done && st.status?.kind === 'valid' && !st.jsonl && !st.multi;
+      if (size > KEEP_MAX) this.host.keepDoc(null, name);
+      if (size > KEEP_MAX && !measure) return this.ui.get().sizes && this.ui.set({ sizes: null });
+      const ver = this.ui.get().docVer;
+      const text = await this.wholeText();
+      if (this.dead) return;
+      if (size <= KEEP_MAX) this.host.keepDoc(text, name);
+      if (!measure || text === null) return this.ui.set({ sizes: null });
+      const r = await reformatOff({ text, indent: '', measure: true }).catch(() => null);
+      if (!this.dead && this.ui.get().docVer === ver) this.ui.set({ sizes: r?.sizes ? { ...r.sizes, stale: false } : null });
     }, 500);
   }
 

@@ -755,11 +755,44 @@ function Status({ s }: { s: HugeSession }) {
           </button>
         )}
       </span>
-      <span className="sz sz-raw">
-        {t.bytes(size)} <i>{t('raw')}</i>
-      </span>
+      <Sizes s={s} size={size} />
       {stats}
     </>
+  );
+}
+
+const CODECS = [
+  ['gzip', 'gzip'],
+  ['brotli', 'brotli'],
+  ['zstd', 'zstd'],
+] as const;
+
+/** Raw, minified and compressed sizes side by side, as the normal status bar shows them (session.ts keepSoon). */
+function Sizes({ s, size }: { s: HugeSession; size: number }) {
+  const sizes = useHuge(s.ui, (u) => u.sizes);
+  const t = useT();
+  const less = (n: number) => (size > n ? t(' · ') + t('{percent}% smaller than the input', { percent: Math.round((1 - n / size) * 100) }) : '');
+  return (
+    <span className={sizes?.stale ? 'sizes stale' : 'sizes'}>
+      <span className="sz sz-raw" data-tip={t('Input, as typed')} data-tip-up="">
+        {t.bytes(size)} <i>{t('raw')}</i>
+      </span>
+      {sizes && (
+        <>
+          <span className="sz sz-min" data-tip={t('Minified') + less(sizes.min)} data-tip-up="">
+            {t.bytes(sizes.min)} <i>{t('min')}</i>
+          </span>
+          {CODECS.map(([k, label]) => {
+            const n = sizes[k];
+            return n === undefined ? null : (
+              <span key={k} className="sz" data-tip={t('Minified, then {codec}-compressed (what a server sends)', { codec: label }) + less(n)} data-tip-up="">
+                {t.bytes(n)} <i>{label}</i>
+              </span>
+            );
+          })}
+        </>
+      )}
+    </span>
   );
 }
 

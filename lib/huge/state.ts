@@ -25,6 +25,8 @@ export interface HugeUI {
   cmpName: string | null;
   /** Compare's modified document set from outside (an agent): its editor takes cmpText again. */
   cmpSet: number;
+  /** The document's minified and compressed sizes, as the normal status bar shows them (stale: an edit since). */
+  sizes: { min: number; gzip?: number; brotli?: number; zstd?: number; stale: boolean } | null;
   /**
    * Convert: to a language or a format of the normal path's (`target`, its output in the view), or 'file' (whole-file
    * commands streamed to a file). `loading` while it converts; `error`: why there's no output; `too`: over CONVERT_MAX.

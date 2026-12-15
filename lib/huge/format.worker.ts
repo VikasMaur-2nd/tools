@@ -8,6 +8,7 @@
 import '../json/requote';
 import { formatDoc, reindent } from '../json/format';
 import { parse } from '../json/parser';
+import { compressedSizes, type Codec } from '../engine/sizes';
 
 export interface FormatJob {
   text: string;
@@ -16,10 +17,14 @@ export interface FormatJob {
   repair?: boolean;
   escape?: boolean;
   lines?: boolean;
+  /** Only measured: the minified output's UTF-8 bytes and its compressed sizes (the status bar's), not sent back. */
+  measure?: boolean;
 }
 
-self.onmessage = (e: MessageEvent<FormatJob>) => {
-  const { text, indent, sortKeys = false, repair = false, escape = false, lines = false } = e.data;
+export type Measured = { min: number } & Partial<Record<Codec, number>>;
+
+self.onmessage = async (e: MessageEvent<FormatJob>) => {
+  const { text, indent, sortKeys = false, repair = false, escape = false, lines = false, measure = false } = e.data;
   let out: string | null = null;
   let fixed = 0;
   try {
@@ -34,6 +39,12 @@ self.onmessage = (e: MessageEvent<FormatJob>) => {
     if (escape && out !== null) out = JSON.stringify(out);
   } catch {
     out = null;
+  }
+  if (measure) {
+    const blob = out === null ? null : new Blob([out]);
+    // (Compressed up to 32 MB minified, as the normal path's: beyond, the number costs more than it's worth.)
+    const sizes: Measured | null = blob ? { min: blob.size, ...(blob.size <= 32_000_000 ? await compressedSizes(blob, () => true).catch(() => ({})) : {}) } : null;
+    return self.postMessage({ out: null, fixed, sizes });
   }
   self.postMessage({ out, fixed });
 };

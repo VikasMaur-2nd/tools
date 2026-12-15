@@ -1561,6 +1561,8 @@ test('huge edit: one engine: the page starts on an empty document; typed at once
   t.check(await until(page, (v) => document.querySelector('.hg-fe .ed textarea')?.value === v, typed, { timeout: 15_000 }), 'every key typed there, in order', await value());
   t.check(await until(page, () => /Valid JSON/.test(window.__vis('.hg-sb')?.textContent ?? ''), null, { timeout: 10_000 }), 'checked', await page.evaluate(() => window.__vis('.hg-sb')?.textContent));
   t.check(await page.evaluate(() => window.__vis('.hg-file .fname')?.textContent === 'Input' && !window.__vis('.hg-file [aria-label="Close file"]')), 'named as the editor\'s document, nothing to close');
+  // (Its sizes, as the normal status bar's: raw, minified, gzip.)
+  t.check(await until(page, () => /30 B raw\s*27 B min\s*\d+ B gzip/.test(window.__vis('.hg-sb .sizes')?.textContent ?? ''), null, { timeout: 10_000 }), 'raw, minified and gzip sizes', await page.evaluate(() => window.__vis('.hg-sb .sizes')?.textContent));
   t.check(await page.evaluate(() => document.querySelector('.pane-ed textarea')?.value === ''), 'nothing left in the editor');
   await page.locator('.hg-file').getByRole('button', { name: 'Input options' }).click();
   await page.getByRole('menuitem', { name: 'Try a sample' }).click();
