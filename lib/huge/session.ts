@@ -2218,8 +2218,22 @@ export class HugeSession {
     // opened: only when keys were typed while it opened.)
     if (!typed && (!this.meta.blank || (active && active !== document.body && !(active instanceof HTMLElement && active.closest('.pane-ed'))))) return false;
     const keys: EarlyKey[] = typed?.keys ?? [];
+    // The keys meanwhile go to a stand-in field here, focused at once (a phone's keyboard stays up: the editor's field,
+    // hiding now, hands it over), until the text editor takes them; a phone's keys come as input.
+    document.querySelector<HTMLElement>('.hg-proxy')?.focus({ preventScroll: true });
+    const mine = (e: Event) => {
+      const t = e.target as Element | null;
+      return t === document.body || !!t?.closest?.('.pane-ed, .hg-in');
+    };
+    const onInput = (e: InputEvent) => {
+      const k = e.isComposing || !mine(e) ? null : e.inputType === 'insertText' ? e.data : e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph' ? 'Enter' : e.inputType === 'deleteContentBackward' ? 'Backspace' : null;
+      if (!k) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      keys.push(k.length > 1 && k !== 'Enter' && k !== 'Backspace' ? { paste: k } : { init: { key: k, bubbles: true, cancelable: true }, key: k, mod: false });
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || /^(Shift|Control|Alt|Meta|CapsLock|Escape|Tab|Process|Dead|Unidentified|F\d+)$/.test(e.key)) return;
+      if (!mine(e) || e.isComposing || /^(Shift|Control|Alt|Meta|CapsLock|Escape|Tab|Process|Dead|Unidentified|F\d+)$/.test(e.key)) return;
       // (Paste comes as its own event, below; the tool's shortcuts stay its own.)
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
@@ -2228,18 +2242,20 @@ export class HugeSession {
     };
     const onPaste = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (!text || text.length > PASTE_MAX) return;
+      if (!mine(e) || !text || text.length > PASTE_MAX) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       keys.push({ paste: text });
     };
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('beforeinput', onInput, true);
     window.addEventListener('paste', onPaste, true);
     // (Not taken after a while, the editor not opening: let go, the keys where they fall.)
     const timer = setTimeout(() => this.takeEarly(), 5000);
     const stop = () => {
       clearTimeout(timer);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('beforeinput', onInput, true);
       window.removeEventListener('paste', onPaste, true);
     };
     this.early = { text: typed?.text ?? '', caret: typed?.caret ?? 0, keys, stop };

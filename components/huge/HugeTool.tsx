@@ -103,12 +103,9 @@ function FileBar({ s }: { s: HugeSession }) {
             <MItem label="Load from URL" onClick={() => act((e) => e.openPalette('url'))} close={close} />
             <MItem label="Try a sample" onClick={() => act((e) => e.sample())} close={close} />
             {s.fitsEditor && <MItem label="Open in editor" onClick={() => s.openInEditor()} close={close} />}
-            {name && (
-              <>
-                <MSep />
-                <MItem label="Close file" onClick={() => s.askClose()} close={close} />
-              </>
-            )}
+            <MSep />
+            {name && <MItem label="Close file" onClick={() => s.askClose()} close={close} />}
+            {oneEngine() && <MItem label="Clear" onClick={() => act((e) => e.clear())} close={close} />}
           </>
         )}
       </Menu>
@@ -994,6 +991,8 @@ export default function HugeTool({ portal }: { portal: Portal }) {
         <FileBar s={s} />
         <Progress s={s} />
         <InputView s={s} />
+        {/* (Takes the keys while the text editor opens: session.ts shown.) */}
+        <textarea className="hg-proxy" tabIndex={-1} aria-hidden="true" />
       </section>
       <CompareColumn s={s} />
       <HugePane s={s} paneRef={paneRef} />

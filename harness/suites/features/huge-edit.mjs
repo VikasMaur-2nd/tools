@@ -1578,6 +1578,15 @@ test('huge edit: one engine: the page starts on an empty document; typed at once
   await page.locator('.hg-file > [aria-label="Close file"]').click();
   t.check(await until(page, () => document.documentElement.hasAttribute('data-huge-blank') && !!window.__vis('.starts') && document.querySelector('.hg-fe .ed textarea')?.value === '', null, { timeout: 15_000 }), 'closed: an empty document, the ways to start shown');
   t.check(await until(page, () => !!document.activeElement?.closest('.hg-fe'), null, { timeout: 5000 }), 'its editor has the keys');
+  // Clear empties it; Undo brings back what was cleared.
+  await page.keyboard.type('[true]');
+  t.check(await until(page, () => document.querySelector('.hg-fe .ed textarea')?.value === '[true]', null, { timeout: 10_000 }), 'typed again', await value());
+  await page.locator('.hg-file').getByRole('button', { name: 'Input options' }).click();
+  await page.getByRole('menuitem', { name: 'Clear' }).click();
+  t.check(await until(page, () => document.documentElement.hasAttribute('data-huge-blank') && document.querySelector('.hg-fe .ed textarea')?.value === '', null, { timeout: 15_000 }), 'Clear: an empty document', await value());
+  await page.locator('#hg-format').focus();
+  await page.keyboard.press(`${MOD}+z`);
+  t.check(await until(page, () => document.querySelector('.hg-fe .ed textarea')?.value === '[true]', null, { timeout: 15_000 }), 'Undo: what was cleared, back', await value());
   t.check(!t.errors.length, 'no page errors', t.errors);
 });
 

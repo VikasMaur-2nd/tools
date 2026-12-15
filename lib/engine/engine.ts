@@ -45,6 +45,8 @@ const THEME_COLORS = { light: '#ffffff', dark: '#000000' };
 const INTENTS = ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'focusin', 'dragenter', 'paste'] as const;
 /** The most a paste kept for the empty document is (catchKeys): a bigger one opens as a document of its own (bigPaste). */
 const PASTE_KEPT = 64 * 1024;
+/** What catchKeys keeps. */
+const CAUGHT = ['keydown', 'beforeinput', 'paste'] as const;
 
 export interface EngineEls {
   editor: HTMLElement;
@@ -2568,9 +2570,9 @@ export class Engine {
   };
 
   /** `f` opened in large-file mode (lib/huge, loaded only now): it replaces the document there, the empty one included. */
-  private openHuge(f: File, source: InputSource, signal: AbortSignal, asText = false, blank = false, history = false) {
-    // (A landing page's sample: its opening isn't reported, as the editor's isn't.)
-    const quiet = this.presetting || history;
+  private openHuge(f: File, source: InputSource, signal: AbortSignal, asText = false, blank = false, history = false, cleared = false) {
+    // (A landing page's sample, or an empty document for Clear: its opening isn't reported, as the editor's isn't.)
+    const quiet = this.presetting || history || cleared;
     this.hugeOpening++;
     // (Keys typed meanwhile in the editor, or nobody's, are kept for it: catchKeys.)
     const active = globalThis.document?.activeElement;
@@ -2667,8 +2669,17 @@ export class Engine {
     if (this.early) return;
     const keys: EarlyKey[] = [];
     const take = (e: Event) => {
-      if (e.defaultPrevented) return;
-      if (e instanceof KeyboardEvent) {
+      // (The editor's keys, or nobody's: not those of a field elsewhere, the palette's say.)
+      const t = e.target as Element | null;
+      if (e.defaultPrevented || !(t === document.body || t?.closest?.('.pane-ed, .hg-in'))) return;
+      if (e instanceof InputEvent) {
+        // (A phone's keyboard: its keys come as input, the key unidentified.)
+        const k = e.isComposing ? null : e.inputType === 'insertText' ? e.data : e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph' ? 'Enter' : e.inputType === 'deleteContentBackward' ? 'Backspace' : null;
+        if (!k) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        keys.push(k.length > 1 && k !== 'Enter' && k !== 'Backspace' ? { paste: k } : { init: { key: k, bubbles: true, cancelable: true }, key: k, mod: false });
+      } else if (e instanceof KeyboardEvent) {
         if (e.type !== 'keydown' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|CapsLock|Escape|Tab|Process|Dead|Unidentified|F\d+)$/.test(e.key)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -2681,8 +2692,7 @@ export class Engine {
         keys.push({ paste: text });
       }
     };
-    window.addEventListener('keydown', take, true);
-    window.addEventListener('paste', take, true);
+    for (const type of CAUGHT) window.addEventListener(type, take, true);
     // (Never longer than this: the editor takes them then, see typeKept.)
     const timer = window.setTimeout(() => this.typeKept(), 5000);
     this.early = {
@@ -2690,8 +2700,7 @@ export class Engine {
       take,
       stop: () => {
         clearTimeout(timer);
-        window.removeEventListener('keydown', take, true);
-        window.removeEventListener('paste', take, true);
+        for (const type of CAUGHT) window.removeEventListener(type, take, true);
         if (this.early?.keys === keys) this.early = null;
       },
     };
@@ -2890,6 +2899,8 @@ export class Engine {
 
   clear() {
     track('feature_used', { feature: 'clear' });
+    // (One engine: an empty document there; Undo brings back the one cleared, see undoHugeLoad.)
+    if (oneEngine() && this.hugeLive()) return void this.openHuge(new File([], ''), 'paste', this.request(1), false, false, false, true);
     // (A document still on its way isn't wanted any more.)
     this.request(1);
     this.resetNext = true;

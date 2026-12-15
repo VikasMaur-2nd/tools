@@ -1481,3 +1481,17 @@ html[data-huge]:not([data-huge-edit]) .statusbar .cursor {
 .vbar .hg-gwhere .muted {
   font-variant-numeric: tabular-nums;
 }
+
+/* The keys' stand-in while the text editor opens (session.ts shown): focusable, unseen. */
+.hg-proxy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
